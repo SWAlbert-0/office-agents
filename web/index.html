@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>汇报工作台 · 协作笺</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24">
+        <path d="M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l3 2" />
+      </symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" /></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></symbol>
+      <symbol id="i-doc" viewBox="0 0 24 24">
+        <path
+          d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v6h6M8 13h8m-8 4h5"
+        />
+      </symbol>
+      <symbol id="i-code" viewBox="0 0 24 24">
+        <path d="m7 7-5 5 5 5M17 7l5 5-5 5M14 4l-4 16" />
+      </symbol>
+      <symbol id="i-building" viewBox="0 0 24 24">
+        <path d="M3 21h18M5 21V4h10v17m0-12h4v12M9 8h2m-2 4h2m-2 4h2" />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
+      </symbol>
+      <symbol id="i-network" viewBox="0 0 24 24">
+        <rect x="9" y="2" width="6" height="6" rx="1.5" />
+        <rect x="2" y="16" width="6" height="6" rx="1.5" />
+        <rect x="16" y="16" width="6" height="6" rx="1.5" />
+        <path d="M5 16v-4h14v4m-7-4V8" />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24">
+        <path d="m3 21 5-1L21 7l-4-4L4 16Zm11-15 4 4" />
+      </symbol>
+      <symbol id="i-manager" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 1v4M12 19v4M1 12h4m14 0h4" />
+      </symbol>
+      <symbol id="i-planner" viewBox="0 0 24 24">
+        <path d="M9 6h11M9 12h11M9 18h11M4 6h.2M4 12h.2M4 18h.2" />
+      </symbol>
+      <symbol id="i-data" viewBox="0 0 24 24">
+        <ellipse cx="12" cy="6" rx="8" ry="3" />
+        <path d="M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0" />
+      </symbol>
+      <symbol id="i-checker" viewBox="0 0 24 24">
+        <path d="M12 2 4 5v6c0 5 3 8 8 11 5-3 8-6 8-11V5ZM8 12l3 3 5-6" />
+      </symbol>
+    </svg>
+    <div id="shade" hidden></div>
+    <aside id="sidebar" aria-label="工作区导航">
+      <div class="brand">
+        <svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true">
+          <rect width="40" height="40" rx="11" fill="#315ee8" />
+          <path d="m8 25 12 7 12-7-12-7Z" fill="#89baff" />
+          <path d="m8 19.5 12 7 12-7-12-7Z" fill="#c5e0ff" />
+          <path d="m8 14 12 7 12-7-12-7Z" fill="white" /></svg
+        >协作笺<button id="close-menu" class="mobile icon-btn" aria-label="关闭历史记录">
+          <svg class="icon"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <button id="new" class="primary">
+        <svg class="icon"><use href="#i-plus" /></svg>新建汇报
+      </button>
+      <div class="history-heading">
+        <svg class="icon"><use href="#i-history" /></svg>历史任务<span id="total"></span>
+      </div>
+      <nav id="history" aria-label="历史任务"></nav>
+      <div class="side-footer">
+        <span class="brand-mark">O</span>
+        <div>Office Agents<small>Powered by OpenClaw</small></div>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <button
+          id="open-menu"
+          class="mobile icon-btn"
+          aria-label="打开历史记录"
+          aria-controls="sidebar"
+          aria-expanded="false"
+        >
+          <svg class="icon"><use href="#i-menu" /></svg>
+        </button>
+        <h1>汇报工作台</h1>
+        <span id="status" role="status"></span>
+      </header>
+      <div id="notice" role="alert" hidden></div>
+      <section class="card prompt">
+        <form id="compose">
+          <div class="heading">
+            <h2>
+              <svg class="icon"><use href="#i-edit" /></svg><label for="prompt">汇报需求</label>
+            </h2>
+            <span class="small">支持 Markdown 与 PDF</span>
+          </div>
+          <textarea
+            id="prompt"
+            rows="3"
+            required
+            placeholder="描述汇报的部门、时间范围、关注指标和导出格式，或选择下方示例…"
+          ></textarea>
+          <div class="controls">
+            <div class="samples">
+              <span class="small">快速填入</span
+              ><button type="button" data-example="tech">
+                <svg class="icon"><use href="#i-code" /></svg>技术部 · 第二季度</button
+              ><button type="button" data-example="admin">
+                <svg class="icon"><use href="#i-building" /></svg>行政部 · 第一季度
+              </button>
+            </div>
+            <button class="primary" id="submit">
+              生成汇报<svg class="icon"><use href="#i-arrow" /></svg>
+            </button>
+          </div>
+        </form>
+        <div id="summary" hidden>
+          <div class="heading">
+            <h2>汇报需求</h2>
+            <button class="light" id="reuse">
+              <svg class="icon"><use href="#i-edit" /></svg>编辑并新建
+            </button>
+          </div>
+          <p id="request"></p>
+          <div id="meta" class="small"></div>
+        </div>
+      </section>
+      <div class="workspace">
+        <section class="card flow">
+          <div class="heading">
+            <h2>
+              <svg class="icon"><use href="#i-network" /></svg>协作进度
+            </h2>
+            <span id="rounds" class="small">5 个智能体</span>
+          </div>
+          <ol id="roles"></ol>
+          <div id="trace" hidden>
+            <h3>事件时间线</h3>
+            <ol id="events" aria-label="协作事件"></ol>
+          </div>
+        </section>
+        <section class="card report">
+          <div class="heading">
+            <h2>
+              <svg class="icon"><use href="#i-doc" /></svg>报告预览
+            </h2>
+            <div id="downloads"></div>
+          </div>
+          <div class="empty" id="empty">
+            <svg width="190" height="150" viewBox="0 0 190 150" aria-hidden="true">
+              <ellipse cx="95" cy="128" rx="65" ry="7" fill="#e9eef9" />
+              <circle cx="95" cy="76" r="63" fill="#f1f5ff" />
+              <g transform="rotate(-12 85 78)">
+                <rect
+                  x="44"
+                  y="25"
+                  width="81"
+                  height="97"
+                  rx="10"
+                  fill="#d4e1ff"
+                  stroke="#adc7ff"
+                />
+              </g>
+              <g transform="rotate(5 100 72)">
+                <rect
+                  x="62"
+                  y="16"
+                  width="81"
+                  height="107"
+                  rx="9"
+                  fill="white"
+                  stroke="#aac2fa"
+                  stroke-width="1.5"
+                />
+                <path d="M77 34h30" stroke="#4c78ee" stroke-width="5" stroke-linecap="round" />
+                <path
+                  d="M77 46h50m-50 8h32m-32 53h49"
+                  stroke="#d2dffb"
+                  stroke-width="4"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M80 94V83m14 11V69m14 25V77m14 17V63"
+                  stroke="#96b6fd"
+                  stroke-width="8"
+                  stroke-linecap="round"
+                />
+                <path d="M122 94V63" stroke="#4674f5" stroke-width="8" stroke-linecap="round" />
+              </g>
+              <circle cx="139" cy="110" r="19" fill="#315ee8" stroke="white" stroke-width="4" />
+              <path
+                d="m132 110 5 5 9-10"
+                stroke="white"
+                fill="none"
+                stroke-width="3"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M29 45v12m-6-6h12m124-23v10m-5-5h10"
+                stroke="#94b1f6"
+                stroke-width="2.5"
+                stroke-linecap="round"
+              />
+            </svg>
+            <h3 id="empty-title">准备生成第一份汇报</h3>
+            <p id="empty-body">填写上方需求，五位智能体将协作完成汇报。</p>
+          </div>
+          <article id="markdown" hidden></article>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

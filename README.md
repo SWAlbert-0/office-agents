@@ -14,7 +14,58 @@
 
 代码仓库为 [SWAlbert-0/office-agents](https://github.com/SWAlbert-0/office-agents)，主分支为 `main`。克隆后从仓库根目录运行命令。课程原件和组内会话记录单独保留。
 
-本地运行时将 OpenClaw 状态、会话和实际配置放入 `.runtime/`，只提交脱敏模板（如 `openclaw.example.json`）。模型凭据通过本地环境变量注入，前端只访问本项目后端。原始日志和导出文件分别放入 `logs/` 和 `outputs/`，可复现实验所需的脱敏样例另行整理。
+网关配置由 `scripts/p0.mjs` 生成，OpenClaw 会话、运行日志、任务数据库和输出位于 `.runtime/`，Docker 使用其 `docker/` 子目录。原始目录包含凭据、会话和用户输入，应排除在提交包之外。`evidence/` 保存筛选后的实验记录。
+
+## 运行协作笺工作台
+
+复制 `.env.example` 为 `.env`，填写支持工具调用的 OpenAI Chat Completions 兼容地址、模型 ID 和密钥。地址以 `/v1` 结尾。也可向启动进程注入同名环境变量。一次任务会产生多轮模型调用，使用模拟数据即可。仅限本机单用户使用，禁止将服务端口暴露至公网。
+
+### Docker Compose
+
+需要 Docker 的 Linux 容器引擎和 Compose V2 或更高版本。首次构建需联网下载镜像、依赖和文泉驿中文字体。用本机用户预建挂载目录，确保容器用户 UID 1000 能够读写。Windows Docker Desktop 默认支持项目路径挂载。
+
+```powershell
+New-Item -ItemType Directory -Force .runtime/docker/team,.runtime/docker/api
+docker compose up --build -d --wait --wait-timeout 420
+docker compose ps
+```
+
+访问 http://127.0.0.1:8000/ 。两个容器共用网络命名空间，仅向宿主机发布工作台端口。停止时用 `docker compose down`，挂载目录中的历史保留。若看到启动失败，先检查 `docker compose logs --tail 30 gateway api` 和 `.runtime/docker/team/console.log`，不要公开原始日志。
+
+### Windows x64 开发
+
+需要系统 Node.js 24 与 npm、uv 和 Python 3.11。准备项目依赖后启动第一终端，直到显示 `PASS Gateway`。如本机缺少 Python，请先完成下文 Python 开发环境的安装步骤。
+
+```powershell
+./scripts/setup-p0.ps1
+$node = '.\.runtime\node\node_modules\node-win-x64\bin\node.exe'
+& $node --env-file-if-exists=.env scripts/p0.mjs --team
+```
+
+第二终端从相同目录启动应用。访问 http://127.0.0.1:18080/ 。关闭时先等待任务完成，再依次在第二、第一终端按 Ctrl+C。
+
+```powershell
+uv sync --locked
+uv run --locked python -m uvicorn office_api.main:app --host 127.0.0.1 --port 18080
+```
+
+任务数据库只允许一个进程接管。请勿使用多个 worker。中断后原有排队和执行中的任务会标为失败，避免重复扣费。中文字体由 `config.yaml` 定义，可通过 `OFFICE_CJK_FONT` 指向可嵌入的中文 TrueType 字体。
+
+### 复现场景与核对
+
+1. 输入“生成2026年第二季度技术部工作汇报，包含项目进度、人员考勤、成果统计，格式为Markdown，导出为PDF”。核对 4 个项目中 3 项已完成、1 项进行中，出勤 588/600 人日，出勤率 98%，成果 3 项。下载两个文件核对中文和内容。
+2. 输入“生成2026年第一季度行政部工作汇报，重点突出行政服务满意度，格式为Markdown”。核对 360 件服务、10 份有效问卷、8 份满意、1 份空白已排除，满意度 80%。确认未混入技术部数据。
+3. 在历史任务中切换两份报告。工作台每两秒查询进度，右侧只展示通过审核的定稿。`GET /api/tasks` 和 `GET /api/tasks/{id}` 可核对事件与文件地址。
+
+### 测试命令
+
+```powershell
+uv run --locked python -m unittest discover -s tests -v
+docker build --target test -f Dockerfile.api -t office-agents-tests .
+docker run --rm office-agents-tests
+```
+
+本机团队网关在线时可另行执行 `uv run --locked python -m office_flow.probe`，真实触发七次交接，验证错误数据退回、修正和复核。容器部署可用 `docker compose exec api python -m office_flow.probe`。用 `uv run --locked python scripts/trace.py .runtime/team 任务编号` 复核数据库中的原生发送与接收工具记录，容器目录改为 `.runtime/docker/team`。本机服务的 30 分钟可用性采样命令为 `uv run --locked python scripts/stability.py`。
 
 ## P0 · 网关、模型和工具验证
 
@@ -86,4 +137,4 @@ P0 镜像仅运行网关和 Node 测试。Python 复核脚本在宿主机执行�
 3. 检查服务健康状态，在容器中复测该功能和已有关键路径。文档导出涉及中文字体时检查 PDF 显示。
 4. 在提交说明或测试记录中写明两端验证结果，标注失败或未验证项。组内另行汇总会话记录。
 
-P0 只验证两个协作角色和一个环境测试角色。五角色业务流程、审核返工和定制 Web 界面在后续阶段实现。
+P0 独立验证两个协作角色和一个环境测试角色，与五角色模式默认共用端口。并行启动时请为 P0 单独设置 `OFFICE_PORT`。

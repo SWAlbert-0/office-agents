@@ -1,5 +1,6 @@
 services:
   p0:
+    profiles: ["smoke"]
     build: .
     init: true
     environment:
@@ -8,3 +9,31 @@ services:
       - OFFICE_API_KEY
     volumes:
       - ./.runtime/docker:/home/node/.runtime
+  gateway:
+    build: .
+    init: true
+    command: ["--team"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      - OFFICE_MODEL
+      - OFFICE_BASE_URL
+      - OFFICE_API_KEY
+    volumes:
+      - ./.runtime/docker:/home/node/.runtime
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:18799/readyz').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      start_period: 5m
+      timeout: 5s
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    network_mode: service:gateway
+    depends_on:
+      gateway:
+        condition: service_healthy
+    volumes:
+      - ./.runtime/docker/team:/app/.runtime/team
+      - ./.runtime/docker/api:/app/.runtime/api
