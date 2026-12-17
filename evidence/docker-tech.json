@@ -1,0 +1,50 @@
+{
+  "task": "5812a7d94b184d12af6be60205effbca",
+  "events": [
+    {
+      "step": 1,
+      "attempt": 1,
+      "sender": "manager",
+      "target": "planner",
+      "sent": "2026-12-17T17:18:55.831000+00:00",
+      "reader": "planner",
+      "read": "2026-12-17T17:19:01.598000+00:00"
+    },
+    {
+      "step": 2,
+      "attempt": 1,
+      "sender": "planner",
+      "target": "data",
+      "sent": "2026-12-17T17:19:35.088000+00:00",
+      "reader": "data",
+      "read": "2026-12-17T17:19:40.755000+00:00"
+    },
+    {
+      "step": 3,
+      "attempt": 1,
+      "sender": "data",
+      "target": "writer",
+      "sent": "2026-12-17T17:20:06.767000+00:00",
+      "reader": "writer",
+      "read": "2026-12-17T17:20:12.684000+00:00"
+    },
+    {
+      "step": 4,
+      "attempt": 1,
+      "sender": "writer",
+      "target": "checker",
+      "sent": "2026-12-17T17:20:52.559000+00:00",
+      "reader": "checker",
+      "read": "2026-12-17T17:20:58.355000+00:00"
+    },
+    {
+      "step": 5,
+      "attempt": 1,
+      "reader": "manager",
+      "read": "2026-12-17T17:21:30.037000+00:00",
+      "sender": "checker",
+      "target": "manager",
+      "sent": "2026-12-17T17:21:24.368000+00:00"
+    }
+  ]
+}
