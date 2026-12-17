@@ -1,0 +1,17 @@
+# 模拟企业数据源。路径相对于本文件，所有样例均为虚构数据。
+data:
+  projects: fixtures/projects.csv
+  attendance: fixtures/attendance.txt
+  surveys: fixtures/surveys.csv
+  services: fixtures/services.txt
+  highlights: fixtures/highlights.docx
+  mock_api: fixtures/quarterly.json
+rules:
+  satisfaction_min_score: 4
+  percentage_decimals: 2
+pdf:
+  font_paths:
+    - C:/Windows/Fonts/Deng.ttf
+    - C:/Windows/Fonts/simhei.ttf
+    - /usr/share/fonts/truetype/wqy/wqy-zenhei.ttc
+    - /usr/share/fonts/truetype/wqy/wqy-microhei.ttc
