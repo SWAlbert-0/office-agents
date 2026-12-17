@@ -20,3 +20,4 @@ auth-profiles.json
 *.log
 logs/
 outputs/
+.localtest*

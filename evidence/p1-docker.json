@@ -1,0 +1,68 @@
+{
+  "task": "probe-33ef9369c8",
+  "events": [
+    {
+      "step": 1,
+      "attempt": 1,
+      "sender": "manager",
+      "target": "planner",
+      "sent": "2026-12-17T17:06:44.300000+00:00",
+      "reader": "planner",
+      "read": "2026-12-17T17:06:51.737000+00:00"
+    },
+    {
+      "step": 2,
+      "attempt": 1,
+      "sender": "planner",
+      "target": "data",
+      "sent": "2026-12-17T17:07:16.666000+00:00",
+      "reader": "data",
+      "read": "2026-12-17T17:07:22.494000+00:00"
+    },
+    {
+      "step": 3,
+      "attempt": 1,
+      "sender": "data",
+      "target": "writer",
+      "sent": "2026-12-17T17:07:49.881000+00:00",
+      "reader": "writer",
+      "read": "2026-12-17T17:07:55.192000+00:00"
+    },
+    {
+      "step": 4,
+      "attempt": 1,
+      "sender": "writer",
+      "target": "checker",
+      "sent": "2026-12-17T17:08:19.425000+00:00",
+      "reader": "checker",
+      "read": "2026-12-17T17:08:24.987000+00:00"
+    },
+    {
+      "step": 5,
+      "attempt": 1,
+      "reader": "writer",
+      "read": "2026-12-17T17:08:53.845000+00:00",
+      "sender": "checker",
+      "target": "writer",
+      "sent": "2026-12-17T17:08:48.607000+00:00"
+    },
+    {
+      "step": 6,
+      "attempt": 1,
+      "sender": "writer",
+      "target": "checker",
+      "sent": "2026-12-17T17:09:17.084000+00:00",
+      "reader": "checker",
+      "read": "2026-12-17T17:09:22.995000+00:00"
+    },
+    {
+      "step": 7,
+      "attempt": 1,
+      "reader": "manager",
+      "read": "2026-12-17T17:09:53.734000+00:00",
+      "sender": "checker",
+      "target": "manager",
+      "sent": "2026-12-17T17:09:48.296000+00:00"
+    }
+  ]
+}
