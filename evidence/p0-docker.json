@@ -1,0 +1,27 @@
+[
+  {
+    "utc": "2026-12-17T16:51:09.638000+00:00",
+    "agent": "hello",
+    "action": "greeting"
+  },
+  {
+    "utc": "2026-12-17T16:51:24.024000+00:00",
+    "agent": "manager",
+    "action": "sessions_send"
+  },
+  {
+    "utc": "2026-12-17T16:51:34.085000+00:00",
+    "agent": "planner",
+    "action": "read"
+  },
+  {
+    "utc": "2026-12-17T16:51:40.624000+00:00",
+    "agent": "planner",
+    "action": "challenge_matched"
+  },
+  {
+    "utc": "2026-12-17T16:51:45.031000+00:00",
+    "agent": "manager",
+    "action": "challenge_matched"
+  }
+]

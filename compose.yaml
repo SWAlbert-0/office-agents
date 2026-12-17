@@ -1,0 +1,10 @@
+services:
+  p0:
+    build: .
+    init: true
+    environment:
+      - OFFICE_MODEL
+      - OFFICE_BASE_URL
+      - OFFICE_API_KEY
+    volumes:
+      - ./.runtime/docker:/home/node/.runtime
