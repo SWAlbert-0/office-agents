@@ -86,6 +86,23 @@ def _require(valid, message):
         raise ValueError(message)
 
 
+class CoverageError(ValueError):
+    """Safe to show to users. Only contains month numbers, never raw source data."""
+
+
+def _check_months(rows, period):
+    # The attendance fixture contains one department-wide summary per month.
+    start = (int(period[-1]) - 1) * 3 + 1
+    months = [date.fromisoformat(row['date']).month for row in rows]
+    errors = []
+    for month in range(start, start + 3):
+        count = months.count(month)
+        if count != 1:
+            errors.append(f'{month} 月考勤汇总' + ('缺失' if not count else '重复'))
+    if errors:
+        raise CoverageError('、'.join(errors) + '。请核对考勤资料后重新生成。')
+
+
 def collect(scenario: str) -> dict:
     if scenario not in SCENARIOS:
         raise ValueError('scenario 必须为 tech 或 admin')
@@ -105,6 +122,7 @@ def collect(scenario: str) -> dict:
         _require(len(notes) == api['achievements'], '成果数与接口不符')
         _require(all(row['name'].strip() and row['status'] in ('已完成', '进行中') for row in primary),
                  '项目名称或状态异常')
+        _check_months(counts, period)
         completed = sum(row['status'] == '已完成' for row in primary)
         expected = attended = 0
         for row in counts:
@@ -129,6 +147,14 @@ def collect(scenario: str) -> dict:
                        satisfaction_rate=round(100 * satisfied / len(scores), digits),
                        blank_responses=len(primary)-len(scores), satisfaction_min_score=threshold)
         detail = {}
+    # Retain only the fields needed to reproduce the published rate, not whole input files.
+    if scenario == 'tech':
+        rows = [{'month': date.fromisoformat(r['date']).month, 'attended': int(r['attended']),
+                 'expected': int(r['expected'])} for r in sorted(counts, key=lambda row: row['date'])]
+    else:
+        rows = [{'id': r['id'], 'score': int(r['score']) if r['score'].strip() else None} for r in primary]
+    basis = {'source': paths['attendance' if scenario == 'tech' else 'surveys'].name,
+             'period': period, 'metrics': metrics, 'rows': rows}
     return {'scenario': scenario, 'department': department, 'period': period, 'metrics': metrics,
-            'highlights': highlights, **detail,
+            'basis': basis, 'highlights': highlights, **detail,
             'sources': [paths[key].name for key in (*names, 'highlights')] + ['GET /api/quarterly']}

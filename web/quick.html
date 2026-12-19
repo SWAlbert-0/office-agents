@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>新建季度汇报 · 协作笺</title>
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./home.css" />
+    <script type="module" src="./start.js"></script>
+  </head>
+  <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24">
+        <path d="M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l3 2" />
+      </symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></symbol>
+      <symbol id="i-doc" viewBox="0 0 24 24">
+        <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v6h6M8 13h8m-8 4h5" />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6" /></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="m3 21 5-1L21 7l-4-4L4 16Zm11-15 4 4" /></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 8h11v13H9z M5 16H4V3h11v1" /></symbol>
+      <symbol id="i-table" viewBox="0 0 24 24">
+        <path d="M3 5h18v14H3z M3 10h18 M10 10v9 M3 15h18" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6" /></symbol>
+      <symbol id="i-time" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </symbol>
+      <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 21h20z M12 10v4M12 17v.2" /></symbol>
+    </svg>
+    <header>
+      <div class="bar">
+        <a href="./" class="brand" aria-label="返回协作笺工作台">
+          <svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true">
+            <rect width="40" height="40" rx="11" fill="#315ee8" />
+            <path d="m8 25 12 7 12-7-12-7Z" fill="#89baff" />
+            <path d="m8 19.5 12 7 12-7-12-7Z" fill="#c5e0ff" />
+            <path d="m8 14 12 7 12-7-12-7Z" fill="white" />
+          </svg>
+          协作笺<span>季度汇报</span>
+        </a>
+        <nav aria-label="工作区">
+          <button id="new" class="plain" hidden>
+            <svg class="icon"><use href="#i-plus" /></svg>新建<span>汇报</span>
+          </button>
+          <button id="open-menu" class="plain" aria-haspopup="dialog" aria-controls="sidebar">
+            <svg class="icon"><use href="#i-history" /></svg>我的汇报<b id="pending-count" hidden></b>
+          </button>
+        </nav>
+      </div>
+    </header>
+    <dialog id="sidebar" aria-labelledby="history-title">
+      <div class="line">
+        <h2 id="history-title">我的汇报 <small id="total"></small></h2>
+        <button id="close-menu" class="plain" aria-label="关闭历史记录" autofocus>
+          <svg class="icon"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <label class="sr" for="filter">搜索部门、季度或需求</label>
+      <input type="search" id="filter" placeholder="搜索部门、季度或需求" />
+      <div id="history-error" role="alert" hidden></div>
+      <div id="history"></div>
+      <button id="drawer-new">
+        <svg class="icon"><use href="#i-plus" /></svg>新建汇报
+      </button>
+    </dialog>
+    <dialog id="quick-confirm" aria-labelledby="confirm-title">
+      <h2 id="confirm-title">确认生成季报</h2>
+      <div class="confirm-body">
+        <strong>完整需求</strong>
+        <p id="confirm-prompt"></p>
+        <strong>发送范围</strong>
+        <p id="confirm-scope"></p>
+        <strong>模型与费用</strong>
+        <p id="confirm-inference" role="status"></p>
+      </div>
+      <div class="confirm-actions">
+        <button type="button" id="cancel-submit" autofocus>取消</button>
+        <button type="button" id="confirm-submit" class="primary" disabled>确认范围和费用并生成</button>
+      </div>
+    </dialog>
+    <main>
+      <div id="notice" role="alert" hidden></div>
+      <section id="create" hidden>
+        <div id="resume" hidden></div>
+        <div class="creation">
+          <form id="compose" novalidate>
+            <h1 tabindex="-1">要生成哪份季报？</h1>
+            <p class="muted intro">五角色使用模拟资料，确认需求和费用后才会提交。</p>
+            <div class="quick-environment">
+              <div class="line"><strong>运行环境</strong><button type="button" id="check-inference" class="link">重新检测</button></div>
+              <p id="quick-inference" role="status">正在检测模型服务…</p>
+            </div>
+            <fieldset id="fields">
+              <legend class="sr">选择季报</legend>
+              <label class="option">
+                <input type="radio" name="scene" value="tech" checked />
+                <span
+                  ><strong>技术部 · 2026 年第二季度</strong
+                  ><small>项目进度、人员考勤、成果统计</small></span
+                ><span class="format">Markdown 和 PDF</span>
+              </label>
+              <label class="option">
+                <input type="radio" name="scene" value="admin" />
+                <span
+                  ><strong>行政部 · 2026 年第一季度</strong><small>服务满意度、服务办理情况</small></span
+                ><span class="format">Markdown</span>
+              </label>
+              <details id="advanced">
+                <summary>查看或编辑完整需求<span id="custom" hidden>已修改</span></summary>
+                <label class="sr" for="prompt">完整需求</label>
+                <textarea
+                  id="prompt"
+                  rows="3"
+                  maxlength="2000"
+                  aria-describedby="prompt-help"
+                ></textarea>
+                <small id="prompt-help">按原文提交，部门、季度和格式需与所选资料一致。</small>
+              </details>
+              <button type="button" id="restore-draft" class="link" hidden>恢复本页未提交的需求</button>
+              <div class="line field-label">
+                <label for="focus">想重点说明什么？ <small>选填</small></label
+                ><button type="button" id="clear" class="link" hidden>恢复默认</button>
+              </div>
+              <textarea id="focus" rows="2" maxlength="1500" aria-describedby="privacy"></textarea>
+              <p id="privacy" class="muted">模型会收到完整需求和场景资料，请勿填写敏感信息。</p>
+              <div id="form-error" role="alert" hidden></div>
+              <div class="commit">
+                <button id="submit" class="primary" type="submit">
+                  <span>生成技术部季报</span><svg class="icon"><use href="#i-arrow" /></svg></button
+                ><small>生成需要几分钟，可在“我的汇报”查看进度。</small>
+              </div>
+            </fieldset>
+          </form>
+          <details id="example" open>
+            <summary>查看报告样例</summary>
+            <article class="paper sample">
+              <div class="ruler line"><b>样例预览</b><span>仅供参考，尚未生成</span></div>
+              <div id="sample-text" class="prose"></div>
+              <div class="folio line"><span>模拟数据 · 样例节选</span><span id="period"></span></div>
+            </article>
+          </details>
+        </div>
+      </section>
+      <section id="task" hidden>
+        <div class="toolbar line">
+          <div id="status" role="status"></div>
+          <div class="actions">
+            <button id="reuse">
+              <svg class="icon"><use href="#i-edit" /></svg>沿用需求新建
+            </button>
+            <button id="edit-copy" hidden>编辑副本</button>
+            <button id="copy" hidden>
+              <svg class="icon"><use href="#i-copy" /></svg><span>复制正文</span>
+            </button>
+            <div id="downloads"></div>
+          </div>
+        </div>
+        <div class="workspace">
+          <div class="content">
+            <article id="document" class="paper" hidden>
+              <div class="ruler line"><span id="report-label"></span><span>模拟数据</span></div>
+              <div id="markdown" class="prose"></div>
+              <div class="folio line">
+                <button id="show-basis" class="link">核对数据来源</button><span id="report-date"></span>
+              </div>
+            </article>
+            <section id="progress">
+              <h1 id="task-title" tabindex="-1"></h1>
+              <div class="panel">
+                <div id="time-info"></div>
+                <h2 id="stage-title"></h2>
+                <p id="stage-body"></p>
+                <p id="stage-advice"></p>
+                <div id="recovery" hidden>
+                  <button id="retry" class="primary">重新生成</button
+                  ><button id="revise">修改需求</button>
+                </div>
+              </div>
+              <ol id="roles" aria-label="五个智能体的协作进度"></ol>
+            </section>
+          </div>
+          <aside id="context">
+            <section id="basis" tabindex="-1" hidden></section>
+            <details id="trace">
+              <summary>协作记录<span id="rounds"></span></summary>
+              <p id="last-update" class="muted"></p>
+              <div id="review" hidden></div>
+              <ol id="events" aria-label="事件时间线" tabindex="0"></ol>
+            </details>
+            <details id="request-details">
+              <summary>原始需求与任务编号</summary>
+              <p id="request"></p>
+              <small id="meta"></small>
+            </details>
+          </aside>
+        </div>
+      </section>
+      <div id="feedback" role="status" class="sr"></div>
+    </main>
+  </body>
+</html>
