@@ -533,6 +533,23 @@
 .step-entry p {
   margin: 6px 0 10px;
 }
+.review-findings {
+  margin: 12px 0 6px;
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.review-matrix {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 1fr;
+  margin: 8px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.review-matrix > * { padding: 7px 10px; }
+.review-matrix b { background: var(--base); }
+.review-matrix span { border-top: 1px solid var(--line); }
 .step-entry h3 {
   margin: 14px 0 5px;
 }

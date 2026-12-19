@@ -84,6 +84,24 @@ class PublicationTest(test_schedules.Fixture):
         self.assertEqual(self.report(doc['id'])['layout'], doc['layout'])
         self.assertEqual(self.client.post(self.path + '/proof?version=2', json=payload(doc)).status_code, 409)
 
+    def test_basic_proof_tracks_pages_and_does_not_save_edits(self):
+        doc = self.example()
+        basic = self.client.put(self.path, json=payload(doc, layout=None)).raise_for_status().json()
+        saved = self.client.post(self.path + '/proof?version=2').raise_for_status()
+        self.assertEqual(len(PdfReader(BytesIO(saved.content)).pages), int(saved.headers['X-Report-Pages']))
+        edit = payload(basic, title='未保存的简报')
+        edit['blocks'][0]['text'] = '核对办理量。' * 600
+        proof = self.client.post(self.path + '/proof?version=2', json=edit).raise_for_status()
+        pages = PdfReader(BytesIO(proof.content)).pages
+        starts = json.loads(proof.headers['X-Report-Starts'])
+        self.assertEqual(len(starts), len(edit['blocks']))
+        self.assertGreater(starts[1], starts[0])
+        for block, num in zip(edit['blocks'], starts, strict=True):
+            self.assertIn(block['heading'], pages[num-1].extract_text())
+        self.assertIn('未保存的简报', pages[0].extract_text())
+        self.assertNotEqual(self.report(doc['id'])['title'], edit['title'])
+        self.assertEqual(self.report(doc['id'])['version'], 2)
+
     def test_personal_text_preview_keeps_its_base_without_overwriting_newer_layout(self):
         first = self.example()
         self.client.put(self.path, json=payload(first, layout=None)).raise_for_status()

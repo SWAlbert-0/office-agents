@@ -4,6 +4,8 @@ import re
 import unicodedata
 from decimal import ROUND_HALF_UP, Decimal
 
+from .review import comparative_note
+
 __all__ = ['combine', 'resolve']
 
 _LABELS = {
@@ -276,6 +278,7 @@ def _attendance_feedback(attendance, surveys):
     return (
         f'{scope}，为 {_ratio(100 * actual, expected)}%。'
         + _feedback(surveys[month])
+        + comparative_note(attendance, surveys, shared)
         + '满意度按满意份数除以有效评分份数计算，空白评分不计入分母。两项记录仅按月份对照，无法推断因果关系。'
     )
 

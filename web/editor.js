@@ -22,6 +22,7 @@ import {
 import { activityPanel } from './activity.js';
 import { renderMarkdown } from './markdown.js';
 import { design, designName } from './publication.js';
+import { sideProof } from './sideproof.js';
 import { peopleDialog, reviewPanel, decisionDialog, historyList } from './team.js';
 import { excerptList, showContext } from './knowledge.js';
 import { saveTemplate, previewSource } from './compose.js';
@@ -40,7 +41,21 @@ import {
 
 import { watchRecovery } from './recovery.js';
 
-let target, pending, baseline, recovery;
+let target, pending, baseline, recovery, comparisonPane;
+function closeComparison() {
+  const view = comparisonPane?.stop();
+  comparisonPane = null;
+  return view;
+}
+function compare(view) {
+  comparisonPane = sideProof(
+    doc,
+    () => (changed && !locked() ? payload() : null),
+    () => active,
+    () => { if ($('#document-title')) fit($('#document-title')); },
+    view,
+  );
+}
 const snapshot = (value) =>
   JSON.parse(
     JSON.stringify({
@@ -91,6 +106,7 @@ const body = (status = doc.status) => ({
 });
 export const dirty = () => changed;
 export function releaseEditor() {
+  closeComparison();
   recovery?.stop();
   recovery = null;
   resetRich();
@@ -135,6 +151,7 @@ export function editor(value, task, update, sources) {
 function mark() {
   changed = true;
   recovery?.changed();
+  comparisonPane?.changed();
   $('#saved').textContent = '未保存';
   $('#saved').classList.add('unsaved');
 }
@@ -143,6 +160,7 @@ function fit(text) {
   text.style.height = text.scrollHeight + 3 + 'px';
 }
 function draw() {
+  const view = closeComparison();
   resetRich();
   if (doc.team) {
     const title = locked()
@@ -154,7 +172,10 @@ function draw() {
   page.innerHTML = h`<div class="editbar"><div class="actions">${badge(doc.status)}<strong>v${doc.version}</strong><small id="saved" class="${changed ? 'unsaved' : ''}">${changed ? '未保存' : time(doc.updated) + ' 已保存'}</small></div><div class="actions">${doc.team ? teamBar() : h`${!locked() ? btn('save', '保存版本', 'save') : btn('unlock', '新建修订', 'edit')}${btn('preview', '预览', 'doc')}${!locked() ? btn('review', doc.status === 'review' ? '确认定稿' : '提交审核', 'check') : ''}${btn('export', '导出', 'download', 'primary')}`}</div></div>
  <div class="editor-grid"><aside class="outline-panel">${heading('文档大纲', h`<small>${doc.blocks.length} 节</small>`)}<div id="jump">${doc.blocks.map((b, i) => h`<button data-action="jump" data-id="${b.key}"><small>${String(i + 1).padStart(2, '0')}</small><span>${b.heading}</span></button>`)}</div>
  ${!locked() ? btn('extend', '添加章节', 'plus', 'bare') : ''}<hr>${doc.source_task && !Object.keys(doc.evidence).length ? (doc.citations ? action('#write/' + doc.source_task, '查看建报过程', 'flow', 'bare') : action('./quick.html?task=' + doc.source_task, '查看原汇报', 'link', 'bare')) : owner() ? btn('reuse', '存为模板', 'grid', 'bare') : h`<small>${doc.team.role === 'editor' ? '协作编辑' : '指定审核人'} · ${doc.team.author} 的报告</small>`}${doc.team?.activity ? btn('activity', '操作记录', 'clock', 'bare') : ''}${doc.schedule ? action('#cycles/' + doc.schedule, '查看周期计划', 'clock', 'bare') : ''}<hr><small>${doc.department}<br>${period(doc.period)}</small></aside>
- <div class="canvas">${doc.layout || (owner() && !locked()) ? h`<div class="proof-info"><span>${doc.layout ? designName(doc.layout) : '为 Word 和 PDF 添加封面、摘要与业务图表'}</span>${owner() && !locked() ? btn('design', '报告排版', 'grid', 'compact') : ''}${doc.layout ? btn('proof', '分页预览', 'doc', 'compact') : ''}${doc.layout?.summary && !locked() ? h`<details><summary>查看摘要</summary><p>${doc.layout.summary}</p></details>` : ''}</div>` : ''}${locked() ? '' : toolbar()}
+ <div class="canvas"><div class="proof-info"><span>${!doc.layout && owner() && !locked() ? '为 Word 和 PDF 添加封面、摘要与业务图表' : designName(doc.layout)}</span>
+   ${owner() && !locked() ? btn('design', '报告排版', 'grid', 'compact') : ''}${doc.layout ? btn('proof', '分页预览', 'doc', 'compact') : ''}
+   <button type="button" class="compact" id="sideproof-toggle" data-action="compareProof" aria-expanded="false">${icon('doc')}<span>成品对照</span></button>
+   ${doc.layout?.summary && !locked() ? h`<details><summary>查看摘要</summary><p>${doc.layout.summary}</p></details>` : ''}</div>${locked() ? '' : toolbar()}
  <article class="paper" id="paper">${
    locked()
      ? ''
@@ -221,6 +242,7 @@ function draw() {
   if (!locked()) bindTools();
   recovery?.mount();
   panel();
+  if (view) compare(view);
 }
 window.addEventListener('resize', () => {
   if (doc && !locked()) all('#paper textarea').forEach(fit);
@@ -229,6 +251,7 @@ function activate(key, force = false) {
   if (!force && active === key) return;
   if (target?.key !== key) target = null;
   active = key;
+  comparisonPane?.focus();
   for (const el of all('#jump button,.doc-block'))
     el.classList.toggle('selected', (el.dataset.id || el.dataset.key) === key);
   if (!locked()) {
@@ -245,6 +268,7 @@ function jump(key) {
   if (!locked()) focusRich(key);
 }
 function openTab(key) {
+  closeComparison();
   tab = key;
   panel();
   if (matchMedia('(max-width: 960px)').matches) $('.inspector').scrollIntoView({ block: 'start' });
@@ -656,6 +680,10 @@ async function teamChange(endpoint, body) {
   else if (endpoint === 'submit') toast('已送审，当前版本已锁定。');
 }
 export const editActions = {
+  compareProof: () => {
+    if (comparisonPane) closeComparison();
+    else compare();
+  },
   design: () => {
     if (!owner() || locked()) return;
     const original = doc;

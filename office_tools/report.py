@@ -109,6 +109,20 @@ def _equivalent(line):
     return re.sub(r'其中\s*(\d+)\s*份满意', r'其中满意 \1 份', line)
 
 
+def _project_scope(line, projects):
+    # A qualified remainder only excludes pending projects named as such before the claim.
+    pending = [r['name'] for r in projects if r['status'] == '进行中']
+
+    def qualified(match):
+        before = line[:match.start()]
+        if pending and all(re.search(re.escape(name) + r'[^，。；]{0,10}(?:进行中|在建|仍在推进|尚未完成)', before)
+                           for name in pending):
+            return '其余已述事项'
+        return match.group()
+
+    return re.sub(r'(?:其余|其他|剩余)(?:已登记的?|的)?项目', qualified, line)
+
+
 def check(scenario: str, data: dict, markdown: str) -> list[str]:
     try:
         baseline = render(scenario, data)
@@ -131,8 +145,25 @@ def check(scenario: str, data: dict, markdown: str) -> list[str]:
         if line.startswith('## '):
             section = line
         present.add((section, _equivalent(line)))
+        if line not in required:
+            other = r'行政部|问卷|满意度|低分回访' if scenario == 'tech' else r'技术部|数据归档服务|考勤|出勤率'
+            if re.search(other, line):
+                issues.append('摘要和计划仅限本部门已提供的资料，请删除其他场景的事项')
+            if scenario == 'admin' and any(
+                re.search(r'员工|职工|居民|市民|师生|学生', claim)
+                and not re.search(r'无法确认|不能推断|并非|未核实|不推测|不代表|是否', claim)
+                and (section != '## 下一步计划' or re.search('满意|评价|受访|回访|反馈|问卷', claim))
+                for claim in re.split(r'[，。；！？]', line)
+            ):
+                issues.append('问卷未记录受访者身份，请只描述有效评分')
         if section != '## 下一步计划' and line not in required:
-            issues.extend(contradictions(line, data['metrics']))
+            scoped = _project_scope(line, data['projects']) if scenario == 'tech' else line
+            issues.extend(contradictions(scoped, data['metrics']))
+            if scenario == 'tech' and any(
+                r['status'] == '进行中' and re.search(re.escape(r['name']) + r'(?:项目)?(?:已|已经)(?:完成|结项)', line)
+                for r in data['projects']
+            ):
+                issues.append('在建项目不能写成已完成')
             # Neither quarterly brief supplies a comparison period or an acceptance record.
             for claim in re.split(r'[，。；！？]', line.replace('**', '')):
                 if re.search(r'建议|计划|拟|待核|无法|不能|不足以|尚未|有待|下一步', claim):

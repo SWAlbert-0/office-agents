@@ -111,7 +111,7 @@ def _table(block, doc, font, bold):
                      ])
 
 
-def export_pdf(markdown: str, path: Path) -> None:
+def export_pdf(markdown: str, path: Path, *, sections=None) -> dict:
     blocks = parse_report(markdown)
     with _lock:  # ReportLab maintains process-wide font state shared by concurrent requests.
         font, bold = _fonts()
@@ -140,6 +140,16 @@ def export_pdf(markdown: str, path: Path) -> None:
                       leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
         doc.addPageTemplates(PageTemplate('report', frames=[frame], onPage=decorate))
         story = []
+        # Track only the section headings emitted by the report builder. User-written
+        # subheadings must not shift the correspondence between sections and pages.
+        starts = []
+        mapped = {index: label for index, label in enumerate(sections or [])}
+        def remember(flowable):
+            index = getattr(flowable, '_office_index', None)
+            if index in mapped and index == len(starts):
+                starts.append(doc.page)
+        doc.afterFlowable = remember
+        heading_index = 0
         for i, block in enumerate(blocks):
             if isinstance(block, TableBlock):
                 # Keep a section's short statistical lead and its compact table on the same page.
@@ -157,5 +167,13 @@ def export_pdf(markdown: str, path: Path) -> None:
             elif block.number is not None:
                 bullet = f'{block.number}.'
             text = escape(plain(block.text)) if block.style in HEADINGS else _markup(block.text)
-            story.append(Paragraph(text, styles[block.style], bulletText=bullet))
+            paragraph = Paragraph(text, styles[block.style], bulletText=bullet)
+            if block.style == 'Heading 1' and heading_index in mapped:
+                if block.text != mapped[heading_index]:
+                    mapped.clear()  # Ambiguous headings must never point to a guessed page.
+                else:
+                    paragraph._office_index = heading_index
+                    heading_index += 1
+            story.append(paragraph)
         doc.build(story)
+        return {'pages': doc.page, 'starts': starts if len(starts) == len(sections or []) else []}

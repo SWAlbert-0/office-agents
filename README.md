@@ -48,6 +48,12 @@ node scripts/p0.mjs --ollama --probe --assisted
 
 第三条启用 Data 核算和 Checker 复核插件。失败时查看临时目录中的 `result.json`。按[本地模型验证](docs/本地模型验证.md)另启五角色网关和独立个人应用。默认 Compose 不能直接访问仅监听宿主机回环地址的 Ollama。模型调用可能出错，交付前必须核对数据与引文。
 
+## 核对初稿和版面
+
+- 在智能建报的「审核初稿」和「验收报告」中展开分项结果，分别查看统计口径、原文与出处、结论与依据。表达建议单列，只有前三项的冲突会触发业务返工。带业务插件的模型需提供分项判断，本地规则仅显示程序检查。课程季报沿用独立的底稿比对和模型验收流程。
+- 在编辑器打开「成品对照」，停笔约一秒即可核对当前内容的真实 PDF。基础稿、专业稿均可使用，窄屏可在正文和成品间切换。预览不保存正式版本，交付前请保存并确认版本号。Word 的分页取决于客户端。
+- [课程录制与稳定性复现](docs/运行手册.md#课程录制与稳定性)说明如何用已有本机模型在空库中录制两条原始需求、采样和核对下载件。模型回复有随机性，成功与失败按每次运行分别记录。
+
 ## 协作与审核
 
 - FastAPI 接收请求，SQLite 记录任务、角色活动和阶段成果。五角色按 Manager → Planner → Data → Writer → Checker → Manager 交接。智能建报在大纲确认时暂停，失败可从原步骤继续，或另开本地规则副本。重启不会自动重放模型任务。
@@ -62,6 +68,8 @@ node scripts/p0.mjs --ollama --probe --assisted
 uv run --locked python -m unittest discover -s tests
 uv run --locked python -m unittest discover -s scripts -p 'test_*.py'
 node --test scripts/test_metrics.mjs scripts/test_ollama.mjs
+uv run --locked python scripts/check_review.py
+uv run --locked python scripts/check_sideproof.py
 uv run --locked python scripts/check_home.py
 uv run --locked python scripts/check_writing.py
 uv run --locked python scripts/check_activity.py

@@ -117,6 +117,13 @@ def wait(user, row, status='completed'):
                     | {'local_check': bool(step['content'].get('local_check'))}
                     for step in task['steps']
                 ]
+            if row['case'] == 'mixed':
+                row['review_checks'] = [
+                    {'stage': s['stage'], 'round': s['round'], 'passed': s['content']['passed'],
+                     'local': bool(s['content'].get('local_check')), 'rubric': s['content'].get('rubric'),
+                     'hints': len(s['content'].get('findings', {}).get('style', [])) + int(bool(s['content'].get('style')))}
+                    for s in task.get('steps', []) if s['stage'] in ('checker','manager')
+                ]
             row['rejections'] = [
                 review_note(step['content']['reason'])
                 for step in task.get('steps', [])
@@ -183,6 +190,16 @@ def trace_case(row):
                 (i, step['stage']) for i, step in enumerate(row['steps'], 1) if not step['local_check']
             ]
             assert {x['agent'] for x in received} == set(ROLES)
+            if MODEL == 'DeepSeek-Flash':
+                reviews = row['review_checks']
+                assert [s['stage'] for s in reviews[-2:]] == ['checker', 'manager']
+                assert all(s['passed'] and not s['local'] for s in reviews[-2:])
+                for item in reviews:
+                    if not item['local']:
+                        rubric = item['rubric']
+                        assert set(rubric) == {'numbers', 'citations', 'logic'}
+                        assert all(type(v) is bool for v in rubric.values())
+                        assert item['passed'] is all(rubric.values())
     if MODEL == 'DeepSeek-Flash' and row['case'] in ('tech', 'admin', 'probe', 'mixed'):
         executed = {(x['step'], x['attempt'], x['role']) for x in row['business_tools']}
         expected = {(x['step'], x['attempt'], x['agent']) for x in received if x['agent'] in ('data', 'checker')}

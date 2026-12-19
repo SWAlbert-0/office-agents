@@ -433,6 +433,15 @@ function drawRun(advancing) {
   if (planning) drawOutline();
   for (const node of all('[data-prose]')) renderMarkdown(node, node.dataset.prose);
 }
+function reviewSummary(c) {
+  if (!c.findings) return '';
+  const checks = ['numbers', 'citations', 'logic'];
+  const advice = [...(c.findings.style || []), ...(c.style ? [c.style] : [])];
+  return h`<div class="review-findings"><div class="review-matrix"><b>核对项</b><b>程序复核</b><b>模型判断</b>
+  ${checks.map((k) => h`<span>${c.labels[k]}</span><span class="${c.findings[k].length ? 'warning' : ''}">${c.findings[k].length ? '有冲突' : '未发现冲突'}</span><span class="${c.rubric?.[k] === false ? 'warning' : ''}">${c.rubric ? (c.rubric[k] ? '通过' : '退回') : '未调用'}</span>`)}</div>
+  ${checks.flatMap((k) => c.findings[k].map((message) => h`<p>${message}</p>`))}
+  ${advice.length ? h`<strong>表达建议 · 可选</strong><ul>${advice.map((item) => h`<li>${item}</li>`)}</ul>` : h`<small>没有额外的表达建议</small>`}</div>`;
+}
 function stepView(s, i) {
   const c = s.content;
   let content;
@@ -443,7 +452,7 @@ function stepView(s, i) {
   if (s.stage === 'writer')
     content = h`${c.blocks.map((b) => h`<h3>${b.heading}</h3>${model.snapshot.facts[b.key] ? h`<p>${model.snapshot.facts[b.key].headline}</p>` : ''}<div data-prose="${b.text}"></div>${excerptList(model.snapshot.citations, b.cites || [])}`)}`;
   if (['checker', 'manager'].includes(s.stage))
-    content = h`<p class="${c.passed ? 'positive' : 'warning'}">${c.passed ? '通过' : '退回修订'} · ${c.reason}</p>`;
+    content = h`<p class="${c.passed ? 'positive' : 'warning'}">${c.passed ? '通过' : '退回修订'} · ${c.reason}</p>${reviewSummary(c)}`;
   const result = s.stage === 'planner' ? `${c.sections.length} 节` : s.stage === 'data'
     ? `优先核对 ${c.priority.length} 项` : s.stage === 'writer' ? `${c.blocks.length} 节` : c.passed ? '通过' : '退回修订';
   const draft = s.round > 1 ? `第 ${s.round} 稿${s.stage === 'writer' ? '修订' : ''}` : '';

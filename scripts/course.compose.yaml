@@ -1,0 +1,14 @@
+# Last override on top of compose.yaml and flash.compose.yaml, in a new disposable project.
+services:
+  gateway:
+    ports: !override
+      - '127.0.0.1:${COURSE_PORT:?}:8000'
+  api:
+    command: ["timeout", "--kill-after=5s", "2700s", "python", "-m", "uvicorn", "office_api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    environment:
+      OFFICE_MODE: personal
+    volumes: !override
+      - scratch:/app/.runtime/team
+      - ./scripts:/checks:ro
+      - ./${FLASH_RUN:?}:/results
+      - ./web:/app/web:ro

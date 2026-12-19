@@ -43,11 +43,33 @@ const newDesign = (doc, catalog) => ({
   views: Object.fromEntries(Object.keys(catalog).map((k) => [k, def(k, catalog)])),
 });
 
+// Saved and unsaved proofs share the export renderer and the session's access checks.
+export async function requestProof({ id, version }, edit, signal) {
+  const res = await localFetch(`/api/reports/${id}/proof?version=${version}`, {
+    method: 'POST',
+    signal,
+    ...(edit ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(edit) } : {}),
+  });
+  if (!res.ok) {
+    const error = await res.json().catch(() => null);
+    throw Object.assign(Error(typeof error?.detail === 'string' ? error.detail : '暂时无法预览，请重试。'), {
+      status: res.status,
+    });
+  }
+  const pages = Number(res.headers.get('X-Report-Pages'));
+  const starts = JSON.parse(res.headers.get('X-Report-Starts') || '[]');
+  if (!Number.isSafeInteger(pages) || pages < 1 || !Array.isArray(starts) ||
+      !res.headers.get('Content-Type')?.startsWith('application/pdf'))
+    throw Error('未收到有效的 PDF 分页信息，请重试。');
+  return { blob: await res.blob(), pages, starts };
+}
+export const proofFrame = (pdf, page) =>
+  h`<iframe src="${pdf}#page=${page}&view=FitH&toolbar=0&navpanes=0" title="报告 PDF 分页预览"></iframe>`;
+
 // The dialog owns a working copy. Rendering a proof never creates a revision.
 export async function design(doc, edit, apply, initialKey) {
   const changeable = Boolean(apply);
   const route = location.hash;
-  const url = `/api/reports/${doc.id}/proof?version=${doc.version}`;
   const catalog = changeable ? await api(`reports/${doc.id}/figures?version=${doc.version}`) : {};
   if (route !== location.hash) return;
   const layout = structuredClone(doc.layout || newDesign(doc, catalog));
@@ -79,8 +101,7 @@ export async function design(doc, edit, apply, initialKey) {
   const viewAt = (key) => layout.views[key];
   function showPage(page) {
     if (!pdf || !page) return;
-    $('#proof-frame').innerHTML =
-      h`<iframe src="${pdf}#page=${page}&view=FitH&toolbar=0&navpanes=0" title="报告 PDF 分页预览"></iframe>`;
+    $('#proof-frame').innerHTML = proofFrame(pdf, page);
     $('#proof-page').value = page;
     $('#proof-position').textContent = `第 ${page} / ${pages} 页`;
   }
@@ -97,17 +118,11 @@ export async function design(doc, edit, apply, initialKey) {
         }
       : null;
     try {
-      const res = await localFetch(url, {
-        method: 'POST',
-        ...(data ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {}),
-      });
-      if (!res.ok) throw Error((await res.json()).detail || '暂时无法预览。');
-      const blob = await res.blob();
+      const proof = await requestProof(doc, data);
       if (turn !== request || !status.isConnected || !modal.open) return;
       if (pdf) URL.revokeObjectURL(pdf);
-      pdf = URL.createObjectURL(blob);
-      pages = Number(res.headers.get('X-Report-Pages'));
-      starts = JSON.parse(res.headers.get('X-Report-Starts'));
+      pdf = URL.createObjectURL(proof.blob);
+      ({ pages, starts } = proof);
       status.textContent = `A4　共 ${pages} 页`;
       $('#proof-frame').classList.remove('outdated');
       $('#proof-page').innerHTML = Array.from({ length: pages }, (_, i) =>

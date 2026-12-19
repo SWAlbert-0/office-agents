@@ -9,19 +9,34 @@ import { setTimeout as delay } from 'node:timers/promises';
 const env = process.env;
 // Explicit local selection is isolated from the cloud model, endpoint, key and session state.
 const local = process.argv.includes('--ollama');
-const course = process.argv.includes('--course');
+const recording = process.argv.includes('--record-local');
+const soak = process.argv.includes('--soak');
+const course = recording || process.argv.includes('--course');
 const probeLocal = course || process.argv.includes('--probe');
 const assisted = course || process.argv.includes('--assisted');
 if (
   process.argv
     .slice(2)
-    .some((arg) => !['--team', '--serve', '--ollama', '--probe', '--assisted', '--course'].includes(arg)) ||
+    .some(
+      (arg) =>
+        ![
+          '--team',
+          '--serve',
+          '--ollama',
+          '--probe',
+          '--assisted',
+          '--course',
+          '--record-local',
+          '--soak',
+        ].includes(arg),
+    ) ||
+  (soak && !recording) ||
   (assisted && !probeLocal) ||
   (course && process.argv.includes('--probe')) ||
   (probeLocal && (!local || process.argv.includes('--team') || process.argv.includes('--serve')))
 ) {
   throw Error(
-    'Usage: node scripts/p0.mjs [--ollama] [--team|--serve] or --ollama [--course|--probe [--assisted]]',
+    'Usage: node scripts/p0.mjs [--ollama] [--team|--serve] or --ollama [--record-local|--course|--probe [--assisted]]',
   );
 }
 const provider = local ? 'ollama' : 'office';
@@ -232,7 +247,12 @@ try {
           '-B',
           '-X',
           'utf8',
-          course ? 'scripts/check_ollama_course.py' : 'scripts/check_ollama_probe.py',
+          recording
+            ? 'scripts/record_local.py'
+            : course
+              ? 'scripts/check_ollama_course.py'
+              : 'scripts/check_ollama_probe.py',
+          ...(soak ? ['--soak'] : []),
         ],
         {
           env: {
@@ -242,7 +262,7 @@ try {
             OFFICE_RELAY_STYLE: 'compact',
           },
           stdio: ['ignore', 'inherit', 'inherit'],
-          timeout: 600000,
+          timeout: soak ? 2100000 : recording ? 1050000 : 600000,
         },
       );
       check.once('error', fail);

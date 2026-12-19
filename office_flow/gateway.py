@@ -173,7 +173,9 @@ class Gateway:
         shape = 'result 是字符串，按下面指定格式作答。'
         if structured:
             shape = 'result 直接放 JSON 对象，不转义为字符串。'
-        if structured == 'verdict':
+        if structured == 'verdict' and payload.get('review_contract'):
+            shape += '必须使用 review_contract 规定的全部字段，布尔值不能写成字符串。'
+        elif structured == 'verdict':
             shape += (
                 '严格使用 {"receipt":"原回执","result":{"passed":false,"reason":"具体退回理由"}}。'
                 '通过时将 false 改为 true，并说明依据。禁止在 result 中放一段自由文本。'

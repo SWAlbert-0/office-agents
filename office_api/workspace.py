@@ -17,6 +17,7 @@ from office_tools import cycles, export_pdf, press
 from office_tools.datasets import analyze, normalize, parse_file
 from office_tools.documents import export_docx
 from office_tools.report import citation_conflicts, contradictions
+from office_tools.review import fact_text
 
 from . import publication, reviews
 from .identity import actor, ensure_owner
@@ -283,20 +284,6 @@ def inspect_blocks(blocks, evidence, citations=None):
         for message in contradictions(text, metrics, excerpts=support):
             warnings.append({'key': key, 'message': f'请核对表述，{message}。', 'blocking': False})
     return warnings
-
-
-def cell(value):
-    return str(value).replace('\n', ' ').replace('|', r'\|')
-
-
-def fact_text(e):
-    lines = [e['headline'], '', '| ' + ' | '.join(map(cell, e['headers'])) + ' |',
-             '| ' + ' | '.join('---' for _ in e['headers']) + ' |']
-    lines += ['| ' + ' | '.join(map(cell, row)) + ' |' for row in e['table']]
-    lines += ['', e['insight']]
-    if e.get('comparison'):
-        lines += ['', e['comparison']]
-    return '\n'.join(lines)
 
 
 def quote_plain(value, native):
@@ -572,8 +559,11 @@ def router(store, wake):
                 pages = {}
                 if doc.get('layout'):
                     pages = press.render(publication.book(doc), path)
+                elif ext == 'docx':
+                    export_docx(markdown(doc, native=True), path)
                 else:
-                    (export_docx if ext == 'docx' else export_pdf)(markdown(doc, native=True), path)
+                    pages = export_pdf(markdown(doc, native=True), path,
+                                       sections=[b['heading'] for b in doc['blocks']])
                 return path.read_bytes(), pages
         except Exception:  # noqa: BLE001 - redact diagnostics including private document text
             raise HTTPException(500, '导出失败，已保存的版本不受影响。请检查字体或文档格式后重新导出。') from None
@@ -582,7 +572,6 @@ def router(store, wake):
     def proof(did: str, version: int, edit: Revision | None = None):
         require(not edit or edit.version == version, '预览与编辑版本不一致。', 409)
         doc = draft(did, edit) if edit else get(did, version)
-        require(doc.get('layout'), '请先选择专业版式。')
         data, pages = print_file(doc, 'pdf')
         return Response(data, media_type=MIME['pdf'], headers={'Cache-Control': 'no-store',
             'X-Content-Type-Options':'nosniff', 'X-Report-Pages':str(pages['pages']),

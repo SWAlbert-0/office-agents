@@ -83,12 +83,19 @@ def _write_sections(gw, attempt, notes, baseline):
         _compose_verified(baseline, raw)
         return True
 
+    focus = (
+        'summary 点名仍在进行的项目，不推断是否延期。action 建议项目负责人记录下一里程碑，考勤岗位核对排班和请假后再评估调配。'
+        if '项目进度' in notes['verified_report']
+        else 'summary 说明有效问卷中的低分反馈，不推测受访者身份。action 建议服务主管核实低分事项，登记回访结果和待办。'
+    )
     result = gw.relay(
         'checker' if attempt else 'data',
         'writer',
         '按审核意见改写' if attempt else '撰写摘要与下一步计划',
-        '参考 request 与大纲，只按 verified_report 写一句事实总结 summary，另写一句具体行动建议 action。'
-        '不写数字、百分比、标题、来源、表格、趋势或虚构的事实。每项一行，不超过一百字。'
+        '参考 request 和大纲，只根据 verified_report 撰写本部门的摘要和计划。'
+        + focus
+        + '不写数字、百分比、标题、来源、表格、趋势或虚构的事实。每项一行，不超过一百字。'
+        'summary 只描述本部门，action 使用建议语气，不得把未核实的原因当事实。'
         'result 是对象，只能包含 summary 和 action 两个字符串字段。程序将插入已核对的标题、事实和来源。',
         notes,
         valid,
@@ -210,7 +217,8 @@ def run_task(task_id: str, scenario: str, prompt: str, output_dir: Path, emit, *
             'checker', '审核退回：' + (reason or '需要重新核对本稿')[:400], kind='rejected', round=attempt + 1
         )
         notes['feedback'] = audit[-1]
-        notes['previous'] = proposed
+        if not protected:
+            notes['previous'] = proposed
     else:
         raise ReportError('两轮审核均未通过。请查看退回原因，调整要求或核对资料后重新生成。')
     decision = gw.relay(

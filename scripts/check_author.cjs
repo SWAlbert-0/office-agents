@@ -5,9 +5,7 @@ const path = require('node:path'),
   assert = require('node:assert/strict');
 const origin = 'http://127.0.0.1:' + process.argv[2],
   out = process.argv[3];
-const widths = [
-  320, 360, 390, 540, 640, 760, 761, 768, 900, 960, 961, 1024, 1160, 1161, 1280, 1366, 1600,
-];
+const widths = [320, 360, 390, 540, 640, 760, 761, 768, 900, 960, 961, 1024, 1160, 1161, 1280, 1366, 1600];
 const prompt =
   '请写运营中心2026年第一季度工作报告，先分析服务办理量和满意度，再结合考勤和项目进度，提出高峰排班建议。';
 const fixtures = {
@@ -28,11 +26,7 @@ const fixtures = {
     '项目进度',
     ['id', 'name', 'status'],
     ['编号', '项目名', '状态'],
-    [
-      '01,PRIVATE_A,PRIVATE_甲,已完成',
-      '02,PRIVATE_B,PRIVATE_乙,已完成',
-      '03,PRIVATE_C,PRIVATE_丙,进行中',
-    ],
+    ['01,PRIVATE_A,PRIVATE_甲,已完成', '02,PRIVATE_B,PRIVATE_乙,已完成', '03,PRIVATE_C,PRIVATE_丙,进行中'],
   ],
 };
 (async () => {
@@ -101,8 +95,7 @@ const fixtures = {
       filename = base + (copy ? '副本' : '') + '-模拟.csv';
     const fields = ['部门', '月份', ...cols],
       mapping = Object.fromEntries(['department', 'date', ...keys].map((k, i) => [k, fields[i]]));
-    const data =
-      '\ufeff' + [fields.join(','), ...rows.map((s) => '运营中心,2026-' + s)].join('\n') + '\n';
+    const data = '\ufeff' + [fields.join(','), ...rows.map((s) => '运营中心,2026-' + s)].join('\n') + '\n';
     fs.writeFileSync(path.join(out, filename), data);
     const res = await page.request.post(origin + '/api/sources/import', {
       params: { kind, filename, mapping: JSON.stringify(mapping) },
@@ -168,6 +161,16 @@ const fixtures = {
     assert.equal(await loc('.step-entry').count(), 5);
     assert.match(await loc('.results').innerText(), /未调用模型/);
     await shot('04-本地初稿');
+    assert.equal(await loc('.review-matrix').count(), 2);
+    await loc('.step-entry summary').last().click();
+    const matrix = loc('.review-matrix').last();
+    assert.equal(await matrix.getByText('未调用', { exact: true }).count(), 3);
+    for (const label of ['统计口径', '原文与出处', '结论与依据']) {
+      assert.equal(await matrix.getByText(label, { exact: true }).count(), 1);
+    }
+    await checkWidths('review');
+    await matrix.scrollIntoViewIfNeeded();
+    await shot('04b-审核分项');
     await upload('services', true);
     await go('home', '#home-prompt');
     await loc('#home-prompt').fill(prompt);
@@ -280,9 +283,7 @@ const fixtures = {
     assert.equal(await loc('.fixed-facts table').count(), 4);
     assert.equal(await loc('#details a[href="#write/' + tid + '"]').count(), 1);
     await shot('14-报告编辑');
-    await loc('.prose')
-      .last()
-      .fill('建议由窗口主管在每周例会上核对排班与低分回访记录，整理待办清单并跟进。');
+    await loc('.prose').last().fill('建议由窗口主管在每周例会上核对排班与低分回访记录，整理待办清单并跟进。');
     await act('save');
     await wait('.editbar:has-text("v2")');
     await act('export');
