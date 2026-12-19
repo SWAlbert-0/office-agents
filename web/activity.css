@@ -1,0 +1,57 @@
+.task-activity {
+  min-width: 0;
+  margin-top: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.task-activity .activity-line,
+.task-activity .line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+.task-activity .activity-line strong {
+  color: var(--blue);
+}
+.task-activity .activity-line small,
+.task-activity time {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.activity-connection:not(:empty) {
+  display: block;
+  margin-block: 6px;
+  color: var(--warn, var(--error));
+}
+.task-activity details {
+  margin-block: 6px 0;
+}
+.task-activity details summary {
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.task-activity ol {
+  max-height: min(38vh, 320px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 6px 0 0;
+  padding: 0 10px 0 0;
+  list-style: none;
+  font-size: 13px;
+}
+.task-activity li {
+  padding-block: 8px;
+  border-top: 1px solid var(--line);
+}
+.task-activity .issue {
+  color: var(--warn);
+}
+.task-activity .line {
+  margin-bottom: 2px;
+}

@@ -20,6 +20,6 @@ COPY office_flow office_flow/
 COPY office_tools office_tools/
 COPY fixtures fixtures/
 COPY config.yaml ./
-COPY web/index.html web/app.js web/style.css web/markdown.js web/
+COPY web/ web/
 USER 1000:1000
 CMD ["python", "-m", "uvicorn", "office_api.main:app", "--host", "0.0.0.0", "--port", "8000"]

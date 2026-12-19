@@ -1,0 +1,9 @@
+{
+  "id": "office-metrics",
+  "name": "Office metrics",
+  "description": "Recompute the current report's approved counts or verify candidate rates.",
+  "categories": ["other"],
+  "activation": {"onStartup": true},
+  "contracts": {"tools": ["office_calculate", "office_verify"]},
+  "configSchema": {"type": "object", "properties": {}, "additionalProperties": false}
+}

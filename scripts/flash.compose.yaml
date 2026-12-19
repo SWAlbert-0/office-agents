@@ -1,0 +1,45 @@
+# Test override for compose.yaml. Use only via check_flash.sh with a fresh project name.
+services:
+  gateway:
+    hostname: sandbox
+    ports: !reset []
+    network_mode: ${FLASH_NETWORK:?}
+    environment: !override
+      OFFICE_BASE_URL: ${FLASH_ENDPOINT:?}
+      OFFICE_MODEL: ${FLASH_MODEL:?}
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        umask 077
+        mkfifo /tmp/office-input
+        OFFICE_API_KEY=$$(timeout 90 cat /tmp/office-input)
+        rm /tmp/office-input
+        export OFFICE_API_KEY
+        exec timeout --kill-after=12s 3000s node scripts/p0.mjs --team
+    volumes: !override
+      - scratch:/home/node/.runtime/team
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:18799/readyz').then(r=>process.exit(r.ok && require('fs').existsSync('.runtime/team/token')?0:1))"]
+      interval: 2s
+      retries: 5
+  api:
+    environment: !override
+      OFFICE_MODE: team
+      OFFICE_SMOKE: disposable
+      FLASH_MODEL: ${FLASH_MODEL:?}
+    command: ["timeout", "--kill-after=5s", "2700s", "python", "-m", "office_api.main"]
+    volumes: !override
+      - scratch:/app/.runtime/team
+      - ./scripts:/checks:ro
+      - ./${FLASH_RUN:?}:/results
+    tmpfs:
+      - /app/.runtime/api:uid=1000,gid=1000,mode=0700
+volumes:
+  scratch:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      # OpenClaw's plugin source capture requires 512 MiB still free after startup.
+      # tmpfs allocates only written pages. Leave headroom for isolated transcripts.
+      o: uid=1000,gid=1000,mode=0700,size=1024m

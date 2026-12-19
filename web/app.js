@@ -1,321 +1,520 @@
-import { renderMarkdown } from './markdown.js';
+import {
+  $,
+  node,
+  scenes,
+  title,
+  sample,
+  states,
+  pending,
+  date,
+  elapsed,
+  showActivity,
+  showTask,
+} from './presentation.js';
 
-const $ = (id) => document.getElementById(id);
-const prompts = {
-  tech: '生成2026年第二季度技术部工作汇报，包含项目进度、人员考勤、成果统计，格式为Markdown，导出为PDF',
-  admin: '生成2026年第一季度行政部工作汇报，重点突出行政服务满意度，格式为Markdown',
-};
-const roles = new Map([
-  ['manager', ['需求协调', 'Manager']],
-  ['planner', ['大纲规划', 'Planner']],
-  ['data', ['数据整理', 'Data']],
-  ['writer', ['报告撰写', 'Writer']],
-  ['checker', ['审核校验', 'Checker']],
-]);
-const states = {
-  queued: '排队中',
-  running: '协作中',
-  completed: '已完成',
-  failed: '失败',
-  draft: '待提交',
-};
+import { localFetch, session } from './session.js';
+import { readInference } from './start.js';
+import { watchActivity } from './activity.js';
+let stopActivity, activityEvents = [];
 const records = new Map();
+const inFlight = new Set();
+const narrow = matchMedia('(max-width:840px)');
 let selected = null;
+let rendered = '';
 let sending = false;
-let lastTrace = '';
-const pending = (task) => ['queued', 'running'].includes(task?.status);
-const rework = (event) =>
-  /返工|退回|驳回|重写|重新撰写|审核未通过|审核不通过|要求修改|补正/.test(event.message) &&
-  !/无需返工|未返工|返工次数[：: ]*0/.test(event.message);
+let revision = 0;
+let scene = 'tech';
+const draftKey = 'office.quarter.draft.v1';
+const drafts = { tech: scenes.tech.prompt, admin: scenes.admin.prompt };
+const separator = '\n写作重点：';
+const ownTask = (id) => /^[a-z\d_-]{1,64}$/i.test(id);
+const pendingTasks = () => [...records.values()].filter(pending);
 
-function node(tag, text, cls) {
-  const el = document.createElement(tag);
-  if (text !== undefined) el.textContent = text;
-  if (cls) el.className = cls;
-  return el;
-}
-function icon(name) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  const use = document.createElementNS(svg.namespaceURI, 'use');
-  use.setAttribute('href', '#i-' + name);
-  svg.classList.add('icon');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.append(use);
-  return svg;
-}
-function badge(status) {
-  return node('span', states[status] || '未知', `badge ${status}`);
-}
-function date(value, clock = false) {
-  const d = new Date(value);
-  return Number.isNaN(+d)
-    ? ''
-    : d.toLocaleString(
-        'zh-CN',
-        clock
-          ? { timeStyle: 'medium', hour12: false }
-          : { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false },
-      );
-}
-function notice(text = '') {
-  $('notice').textContent = text;
-  $('notice').hidden = !text;
+function message(area, text = '', label, action) {
+  const target = $(area);
+  target.hidden = !text;
+  target.replaceChildren(text);
+  if (label) {
+    const button = node('button', label, 'link');
+    button.type = 'button';
+    button.onclick = action;
+    target.append(button);
+  }
 }
 async function request(path = '', init = {}) {
   let response;
   try {
-    response = await fetch('/api/tasks' + path, {
+    response = await localFetch('/api/tasks' + path, {
       ...init,
       cache: 'no-store',
       signal: AbortSignal.timeout(20000),
     });
   } catch {
-    throw new Error('无法连接任务服务，请检查网络后重试。');
+    throw new Error('无法连接任务服务。');
   }
-  const body = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new Error(
-      typeof body?.detail === 'string' ? body.detail : `请求失败（${response.status}）`,
-    );
-  if (!body) throw new Error('任务服务返回了无效数据。');
-  return body;
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) {
+    const error = new Error(typeof data?.detail === 'string' ? data.detail : '未收到有效回复。');
+    error.status = response.status;
+    throw error;
+  }
+  return data;
 }
 
-function history() {
-  $('total').textContent = records.size || '';
-  const list = [...records.values()].sort(
-    (a, b) => new Date(b.created_at) - new Date(a.created_at),
-  );
-  const currentFocus = $('history').contains(document.activeElement)
-    ? document.activeElement.dataset.id
-    : null;
-  const fragment = document.createDocumentFragment();
-  if (!list.length) fragment.append(node('p', '还没有生成记录'));
-  for (const task of list) {
-    const btn = node('button');
-    btn.dataset.id = task.id;
-    btn.title = task.prompt;
-    if (selected === task.id) btn.setAttribute('aria-current', 'page');
-    const meta = node('small', date(task.created_at));
-    meta.append(badge(task.status));
-    btn.append(node('strong', task.prompt), meta);
-    btn.onclick = () => select(task.id);
-    fragment.append(btn);
-  }
-  $('history').replaceChildren(fragment);
-  if (currentFocus)
-    [...$('history').children]
-      .find((el) => el.dataset.id === currentFocus)
-      ?.focus({ preventScroll: true });
+// Keep each scenario's unsent text for this tab only. The server owns submitted tasks.
+function saveDraft() {
+  drafts[scene] = $('prompt').value;
+  try {
+    if (!session.team) sessionStorage.setItem(draftKey, JSON.stringify({ scene, drafts }));
+  } catch {}
 }
-
-function timeline(task) {
-  const events = task?.events ?? [];
-  const signature = JSON.stringify([task?.id, task?.status, events]);
-  if (signature === lastTrace) return;
-  const sameTask = $('events').dataset.id === String(task?.id);
-  lastTrace = signature;
-  const seen = new Set(events.map((e) => e.agent));
-  const last = events.at(-1);
-  const returned = events.some(rework);
-  $('rounds').textContent = returned ? '含返工记录' : '5 个智能体';
-  $('rounds').classList.toggle('return', returned);
-  $('roles').replaceChildren();
-  for (const [key, [title, name]] of roles) {
-    const li = node('li');
-    const symbol = node('span', undefined, `role-icon ${key}`);
-    symbol.append(icon(key === 'writer' ? 'edit' : key));
-    const label = node('div');
-    label.append(node('strong', title), node('small', name));
-    let [text, cls] = seen.has(key) ? ['已参与', 'done'] : ['等待中', ''];
-    if (last?.agent === key) {
-      if (task.status === 'failed') [text, cls] = ['已中断', 'failed'];
-      else if (pending(task))
-        [text, cls] = rework(last) ? ['返工中', 'return'] : ['最新动态', 'active'];
-    }
-    if (!task) text = '待命';
-    else if (!pending(task) && !seen.has(key)) text = '无记录';
-    li.append(symbol, label, node('span', text, `stage ${cls}`));
-    $('roles').append(li);
+try {
+  const saved = session.team ? null : JSON.parse(sessionStorage.getItem(draftKey));
+  if (Object.hasOwn(scenes, saved?.scene)) scene = saved.scene;
+  for (const key of Object.keys(scenes)) {
+    if (typeof saved?.drafts?.[key] === 'string') drafts[key] = saved.drafts[key];
   }
-  $('trace').hidden = !events.length;
-  const log = $('events');
-  const follow = !sameTask || log.scrollHeight - log.scrollTop - log.clientHeight < 35;
-  const scroll = log.scrollTop;
-  const entries = events.map((event) => {
-    const row = node('li');
-    const feedback = rework(event);
-    const label = node(
-      'strong',
-      (roles.get(event.agent)?.[1] ?? '系统') + (feedback ? ' · 返工' : ''),
-    );
-    if (feedback) row.className = 'return';
-    label.append(node('time', date(event.time, true)));
-    row.append(label, document.createTextNode(event.message));
-    return row;
-  });
-  log.replaceChildren(...entries);
-  log.dataset.id = task?.id;
-  log.scrollTop = follow ? log.scrollHeight : scroll;
+} catch {}
+function draftParts(text) {
+  const index = text.indexOf(separator);
+  return index < 0 ? [text, ''] : [text.slice(0, index), text.slice(index + separator.length)];
 }
-
-function preview(task) {
-  $('downloads').replaceChildren();
-  for (const [kind, label] of [
-    ['md', 'Markdown'],
-    ['pdf', 'PDF'],
-  ]) {
-    const file = task?.files?.[kind];
-    if (typeof file !== 'string' || !file) continue;
-    let url;
-    try {
-      url = new URL(file, document.baseURI);
-    } catch {
-      continue;
-    }
-    if (
-      !/^https?:$/.test(url.protocol) ||
-      url.origin !== location.origin ||
-      url.username ||
-      url.password
-    )
-      continue;
-    const link = node('a', label);
-    link.prepend(icon('download'));
-    link.href = url.href;
-    link.download = '';
-    link.setAttribute('aria-label', '下载 ' + label);
-    $('downloads').append(link);
-  }
-  const failed = task?.status === 'failed';
-  const source = failed ? '' : task?.markdown || '';
-  $('markdown').hidden = !source;
-  $('empty').hidden = !!source;
-  $('empty').classList.toggle('error', failed);
-  if (source) renderMarkdown($('markdown'), source);
-  else {
-    $('markdown').replaceChildren();
-    const blank = {
-      draft: ['等待生成汇报', '填写上方需求，五位智能体将协作完成汇报。'],
-      queued: ['任务正在排队', '开始后将自动更新协作进度。'],
-      running: ['正在协作生成汇报', '可查看事件时间线，报告完成后将在这里显示。'],
-      failed: ['汇报生成失败', task?.error || '请检查需求后编辑并新建。'],
-      completed: ['暂无可预览内容', '请查看下载文件或稍后重新打开任务。'],
-    }[task?.status ?? 'draft'];
-    $('empty-title').textContent = blank[0];
-    $('empty-body').textContent = blank[1];
+function markDraft(preset = false) {
+  const [base] = draftParts($('prompt').value);
+  $('custom').hidden = base === scenes[scene].prompt;
+  $('clear').hidden = $('prompt').value === scenes[scene].prompt;
+  $('restore-draft').hidden = !preset || drafts[scene] === $('prompt').value;
+  message('form-error');
+  if (!preset) {
+    saveDraft();
+    if (!session.team && history.state?.draftScene !== scene && new URLSearchParams(location.search).get('scene') === scene)
+      history.replaceState({ draftScene: scene }, '');
   }
 }
-function render() {
-  const task = records.get(selected);
-  $('compose').hidden = !!task;
-  $('summary').hidden = !task;
-  $('request').textContent = task?.prompt ?? '';
-  $('meta').textContent = task ? `${date(task.created_at)} 创建 · 任务 ${task.id}` : '';
-  const state = task?.status ?? 'draft';
-  if ($('status').dataset.state !== state) {
-    $('status').dataset.state = state;
-    $('status').replaceChildren(badge(state));
-  }
-  timeline(task);
-  preview(task);
-  history();
+function switchScene(key, preset = false) {
+  scene = key;
+  $('compose').elements.scene.value = key;
+  $('prompt').value = preset ? scenes[key].prompt : drafts[key];
+  const [base, focus] = draftParts($('prompt').value);
+  $('focus').value = focus;
+  $('advanced').open = preset || base !== scenes[key].prompt;
+  markDraft(preset);
+  sample(scenes[key]);
 }
-
-function drawer(open) {
-  document.body.classList.toggle('drawer', open);
-  $('shade').hidden = !open;
-  $('open-menu').setAttribute('aria-expanded', String(open));
-  $('sidebar').inert = !open && matchMedia('(max-width:950px)').matches;
-  document.querySelector('main').inert = open;
-  if (open) $('close-menu').focus();
-  else $('open-menu').focus();
-}
-function select(id) {
-  if (sending) return;
-  selected = id;
-  notice();
-  drawer(false);
-  render();
-  window.scrollTo(0, 0);
-  if (id !== null) refresh(id);
-}
-function draft(text) {
-  select(null);
-  $('prompt').value = text;
+$('restore-draft').onclick = () => {
+  switchScene(scene);
+  $('advanced').open = true;
   $('prompt').focus();
+};
+for (const radio of document.querySelectorAll('input[name=scene]')) {
+  radio.onchange = () => {
+    const url = new URL(location.href);
+    if (url.searchParams.has('scene')) {
+      url.searchParams.set('scene', radio.value);
+      history.replaceState(null, '', url);
+    }
+    switchScene(radio.value);
+  };
 }
-const inFlight = new Set();
+$('focus').oninput = () => {
+  const [base] = draftParts($('prompt').value);
+  const text = $('focus').value;
+  $('prompt').value = base + (text ? separator + text : '');
+  markDraft();
+};
+$('prompt').oninput = () => {
+  $('focus').value = draftParts($('prompt').value)[1];
+  markDraft();
+};
+$('clear').onclick = () => {
+  const key = scene,
+    previous = drafts[key];
+  drafts[key] = scenes[key].prompt;
+  switchScene(key);
+  message('form-error', '已恢复场景默认需求。', '撤销', () => {
+    drafts[key] = previous;
+    switchScene(key);
+  });
+};
+narrow.onchange = () => {
+  $('example').open = !narrow.matches;
+};
+$('example').open = !narrow.matches;
+const initial = new URLSearchParams(location.search);
+const requested = initial.get('scene');
+if (!initial.get('task') && Object.hasOwn(scenes, requested)) {
+  switchScene(requested, history.state?.draftScene !== requested);
+  $('advanced').open = true;
+} else switchScene(scene);
+
+function historyList() {
+  const jobs = [...records.values()].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const count = jobs.filter(pending).length;
+  $('pending-count').hidden = !count;
+  $('pending-count').textContent = count;
+  $('pending-count').setAttribute('aria-label', `${count} 份处理中`);
+  if (count) {
+    const latest = jobs.find(pending);
+    message(
+      'resume',
+      `${count} 份汇报正在处理，最近一份为${title(scenes[latest.scenario])}。`,
+      '查看进度',
+      () => navigate(latest.id),
+    );
+  } else message('resume');
+  if (!$('sidebar').open) return;
+  const query = $('filter').value.trim().toLowerCase();
+  const focus = document.activeElement.dataset.id;
+  const list = document.createDocumentFragment();
+  let total = 0;
+  for (const t of jobs) {
+    const s = scenes[t.scenario];
+    if (!`${title(s)} ${s.period} ${t.prompt} ${t.id} ${states[t.status]}`.toLowerCase().includes(query))
+      continue;
+    const btn = node('button');
+    btn.dataset.id = t.id;
+    btn.title = t.prompt;
+    if (selected === t.id) btn.setAttribute('aria-current', 'page');
+    const row = node('span', undefined, 'line');
+    row.append(node('strong', title(s)), node('span', states[t.status], `state ${t.status}`));
+    const [base, focusText] = draftParts(t.prompt);
+    const detail =
+      focusText || (base === s.prompt ? '标准季报' : base.replace(/^生成[^，,]*汇报[，,]?/, '') || base);
+    btn.append(row, node('small', `${date(t.created_at)} · ${detail}`));
+    btn.onclick = () => navigate(t.id);
+    list.append(btn);
+    total++;
+  }
+  if (!total)
+    list.append(
+      node(
+        'p',
+        query ? '没有匹配的汇报，试试搜索部门名称。' : '还没有任务。提交后可在这里找回。',
+        'muted',
+      ),
+    );
+  $('total').textContent = `(${total})`;
+  $('history').replaceChildren(list);
+  if (focus)
+    [...$('history').children].find((el) => el.dataset.id === focus)?.focus({ preventScroll: true });
+}
+async function loadList() {
+  try {
+    const tasks = await request();
+    for (const t of tasks) {
+      if (!records.has(t.id) || !pending(t)) records.set(t.id, t);
+    }
+    message('history-error');
+    historyList();
+    if (selected && records.has(selected)) renderSelected();
+  } catch {
+    message('history-error', '无法载入历史记录。', '重新查询', loadList);
+  }
+}
+function openHistory() {
+  $('filter').value = '';
+  $('sidebar').showModal();
+  historyList();
+  loadList();
+}
+$('open-menu').onclick = openHistory;
+$('close-menu').onclick = () => $('sidebar').close();
+$('filter').oninput = historyList;
+$('sidebar').onclick = (event) => {
+  if (event.target === $('sidebar') && event.clientX < $('sidebar').getBoundingClientRect().left)
+    $('sidebar').close();
+};
+
+function renderSelected() {
+  const t = records.get(selected);
+  if (!t) return;
+  const signature = JSON.stringify([t.id, t.status]);
+  if (signature === rendered) return;
+  const changed = $('task').dataset.id !== t.id || $('task').dataset.state !== t.status;
+  const justEnded = $('task').dataset.id === t.id && changed && !pending(t);
+  $('task').dataset.id = t.id;
+  $('task').dataset.state = t.status;
+  $('task').hidden = false;
+  document.title = `${title(scenes[t.scenario])} · ${states[t.status]} · 协作笺`;
+  if (changed) {
+    $('copy').lastElementChild.textContent = '复制正文';
+    $('feedback').textContent = '';
+  }
+  const first = !stopActivity;
+  showTask({ ...t, events: activityEvents }, first);
+  rendered = signature;
+  if (first) {
+    const hint = node('small', '', 'activity-connection');
+    hint.setAttribute('role', 'status');
+    $('time-info').after(hint);
+    stopActivity = watchActivity(t.id, async (packet) => {
+      const task = records.get(t.id);
+      if (selected !== t.id || !task) return;
+      activityEvents = packet.events;
+      if (pending(task) && !pending(packet)) {
+        await refresh(t.id);
+        if (selected !== t.id) return;
+        if (pending(records.get(t.id))) throw Error('请重新查询结果。');
+      } else if (pending(task) && task.status !== packet.status) {
+        task.status = packet.status;
+        renderSelected();
+      }
+      const latest = records.get(t.id);
+      if (latest) showActivity({ ...latest, events: activityEvents });
+    }, (text) => {
+      if (hint.textContent !== text) hint.textContent = text;
+    });
+  }
+  if (changed && !$('sidebar').open) {
+    const selecting = Boolean(getSelection()?.toString());
+    if (justEnded && !selecting && !$('trace').contains(document.activeElement)) window.scrollTo(0, 0);
+    if (!selecting && document.activeElement === document.body) {
+      const heading = $('task').querySelector(t.status === 'completed' ? '#markdown h1' : '#task-title');
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+      }
+    }
+  }
+}
 async function refresh(id) {
   if (inFlight.has(id)) return;
   inFlight.add(id);
   try {
     const task = await request('/' + encodeURIComponent(id));
-    records.set(id, task);
-    if (id === selected) {
-      notice();
-      render();
-    } else history();
-  } catch (err) {
-    if (id === selected) notice(err.message);
+    if (task.scenario === 'author') {
+      if (selected === id) location.replace(`./#write/${task.id}`);
+      return;
+    }
+    if (task.scenario === 'studio') {
+      if (selected === id) location.replace(`./#edit/${task.doc_id}/${task.id}`);
+      return;
+    }
+    if (!records.has(id) || pending(records.get(id)) || !pending(task)) records.set(id, task);
+    if (selected === id) {
+      message('notice');
+      renderSelected();
+    }
+    historyList();
+  } catch (e) {
+    if (e.status === 404) records.delete(id);
+    if (selected === id) {
+      if (e.status === 404) {
+        $('task').hidden = true;
+        message('notice', '找不到这份汇报。', '查看我的汇报', openHistory);
+      } else {
+        const cached = records.get(id);
+        const text =
+          cached && !pending(cached)
+            ? '暂时无法连接服务，当前显示上次查询的结果。'
+            : '暂时无法查询进度，任务可能仍在运行。请勿重复提交。';
+        message('notice', text, '重新查询', () => refresh(id));
+      }
+    }
   } finally {
     inFlight.delete(id);
   }
 }
-async function load() {
-  try {
-    const tasks = await request();
-    for (const task of tasks) if (!records.has(task.id)) records.set(task.id, task);
-    history();
-  } catch (err) {
-    const retry = node('button', '重新加载');
-    retry.onclick = load;
-    $('history').replaceChildren(node('p', err.message), retry);
+function route() {
+  stopActivity?.();
+  stopActivity = null;
+  activityEvents = [];
+  $('progress').querySelector('.activity-connection')?.remove();
+  revision++;
+  const id = new URL(location.href).searchParams.get('task');
+  selected = id && ownTask(id) ? id : null;
+  rendered = '';
+  $('sidebar').close();
+  $('quick-confirm').close();
+  $('new').hidden = !selected;
+  $('create').hidden = !!selected;
+  $('task').hidden = true;
+  $('task').dataset.id = '';
+  message('notice');
+  window.scrollTo(0, 0);
+  if (selected) {
+    if (records.has(selected)) renderSelected();
+    else message('notice', '正在找回汇报…');
+    refresh(selected);
+  } else {
+    document.title = '新建季度汇报 · 协作笺';
+    const key = new URLSearchParams(location.search).get('scene');
+    if (Object.hasOwn(scenes, key) && key !== scene) switchScene(key, history.state?.draftScene !== key);
+    checkInference();
+    if (id !== null) message('notice', '汇报编号无效。', '查看我的汇报', openHistory);
+    historyList();
   }
 }
-$('compose').onsubmit = async (event) => {
-  event.preventDefault();
+function navigate(id) {
+  const url = new URL(location.href);
+  url.searchParams.delete('scene');
+  if (id) url.searchParams.set('task', id);
+  else url.searchParams.delete('task');
+  if (url.href !== location.href) history.pushState(null, '', url);
+  route();
+}
+window.addEventListener('popstate', route);
+$('drawer-new').onclick = $('new').onclick = () => navigate(null);
+$('edit-copy').onclick = () => {
+  if (records.get(selected)?.status === 'completed') location.href = './#import-task/' + selected;
+};
+function reuse() {
+  const t = records.get(selected);
+  const old = drafts[t.scenario];
+  drafts[t.scenario] = t.prompt;
+  switchScene(t.scenario);
+  navigate(null);
+  $('advanced').open = true;
+  $('prompt').focus();
+  if (old !== t.prompt && old !== scenes[scene].prompt) {
+    message('form-error', '已沿用本次需求，原草稿可恢复。', '恢复原草稿', () => {
+      drafts[t.scenario] = old;
+      switchScene(t.scenario);
+    });
+  }
+}
+$('reuse').onclick = $('revise').onclick = reuse;
+$('copy').onclick = async () => {
+  const id = selected;
+  const paragraphs = [...$('markdown').children].filter((el) => el.id !== 'inline-basis');
+  const body = paragraphs.map((el) => el.innerText).join('\n\n');
+  try {
+    await navigator.clipboard.writeText(body);
+    if (id !== selected) return;
+    $('copy').lastElementChild.textContent = '已复制';
+    $('feedback').textContent = '正文已复制到剪贴板';
+    setTimeout(() => {
+      $('copy').lastElementChild.textContent = '复制正文';
+    }, 1800);
+  } catch {
+    message('notice', '无法访问剪贴板，请选中正文手动复制。');
+  }
+};
+let inferenceCheck = 0;
+async function checkInference() {
+  const check = ++inferenceCheck;
+  $('check-inference').disabled = true;
+  $('quick-inference').textContent = '正在检测模型服务…';
+  const info = await readInference();
+  if (check !== inferenceCheck) return;
+  const description = [info.name, info.fee, info.tip].filter(Boolean).join(' ');
+  $('quick-inference').textContent = description;
+  $('quick-inference').classList.toggle('unchecked', !info.ready);
+  $('check-inference').disabled = false;
+  return description;
+}
+$('check-inference').onclick = checkInference;
+$('cancel-submit').onclick = () => $('quick-confirm').close();
+async function confirmRun(text, key, retry = false, resume = null) {
+  const dialog = $('quick-confirm');
+  if (sending || dialog.open) return;
+  $('confirm-prompt').textContent = text;
+  const sources = key === 'tech' ? '项目、考勤及成果' : '服务问卷及办理量';
+  $('confirm-scope').textContent = `${title(scenes[key])}。五个角色将使用上述需求、${sources}的模拟资料和统计结果、报告草稿及审核意见。`;
+  $('confirm-inference').textContent = '正在核对当前模型服务…';
+  const button = $('confirm-submit');
+  if (resume) $('confirm-scope').textContent += ` 将另建任务，复用原任务已核验的 ${resume.saved_steps} 个步骤，后续调用可能计费。`;
+  button.textContent = resume ? '确认范围和费用并继续' : '确认范围和费用并生成';
+  button.disabled = true;
+  dialog.showModal();
+  const description = await checkInference();
+  if (!description || !dialog.open) return;
+  $('confirm-inference').textContent = description;
+  button.disabled = false;
+  button.onclick = () => {
+    if (!dialog.open) return;
+    dialog.close();
+    submit(text, key, retry, resume);
+  };
+}
+async function submit(text, key, retry = false, resume = null) {
   if (sending) return;
-  const prompt = $('prompt').value.trim();
-  if (!prompt) {
-    notice('请输入汇报需求。');
+  const target = retry ? 'notice' : 'form-error';
+  const existing = pendingTasks().find((t) => t.prompt === text);
+  if (existing) {
+    message(target, '相同需求已在处理中。', '查看进度', () => navigate(existing.id));
+    return;
+  }
+  const current = revision;
+  sending = true;
+  $('fields').disabled = $('retry').disabled = true;
+  $('submit').firstElementChild.textContent = '正在提交…';
+  message(target);
+  try {
+    const job = await request(resume ? `/${encodeURIComponent(resume.id)}/resume` : '', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(resume ? { consent: true } : { prompt: text }),
+    });
+    if (resume) {
+      resume.continued_as = job.id;
+      delete resume.saved_steps;
+    }
+    records.set(job.id, job);
+    if (!retry && drafts[key].trim() === text) {
+      drafts[key] = scenes[key].prompt;
+      switchScene(scene);
+    }
+    historyList();
+    if (current === revision) navigate(job.id);
+  } catch (error) {
+    if (current !== revision) return;
+    if ([404, 409, 422].includes(error.status)) {
+      message(target, error.message);
+      if (!retry) {
+        $('advanced').open = true;
+        $('fields').disabled = false;
+        $('prompt').focus();
+      }
+    } else {
+      message(target, '未能确认提交结果。请先查找已有任务，避免重复生成。', '查看我的汇报', openHistory);
+    }
+  } finally {
+    sending = false;
+    $('fields').disabled = $('retry').disabled = false;
+    sample(scenes[scene]);
+  }
+}
+$('compose').onsubmit = (e) => {
+  e.preventDefault();
+  const text = $('prompt').value.trim();
+  const normalized = text.normalize('NFKC').replace(/\s/g, '');
+  const other = scenes[scene === 'tech' ? 'admin' : 'tech'];
+  let error = '';
+  if (!text || text.length > 2000) error = '请将完整需求控制在 1 至 2000 字之间。';
+  else if (!normalized.includes(scenes[scene].department) || normalized.includes(other.department)) {
+    error = `请在完整需求中只指定${scenes[scene].department}，或切换上方季报。`;
+  }
+  if (error) {
+    message('form-error', error);
+    $('advanced').open = true;
     $('prompt').focus();
     return;
   }
-  sending = true;
-  notice();
-  const buttons = [...$('compose').querySelectorAll('button,textarea'), $('new')];
-  buttons.forEach((el) => (el.disabled = true));
-  $('submit').firstChild.textContent = '提交中…';
-  try {
-    const task = await request('', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt }),
-    });
-    records.set(task.id, task);
-    selected = task.id;
-    render();
-  } catch (err) {
-    notice(err.message);
-  } finally {
-    sending = false;
-    buttons.forEach((el) => (el.disabled = false));
-    $('submit').firstChild.textContent = '生成汇报';
-  }
+  confirmRun(text, scene);
 };
-for (const btn of document.querySelectorAll('[data-example]'))
-  btn.onclick = () => draft(prompts[btn.dataset.example]);
-$('new').onclick = () => draft('');
-$('reuse').onclick = () => draft(records.get(selected).prompt);
-$('open-menu').onclick = () => drawer(true);
-$('shade').onclick = $('close-menu').onclick = () => drawer(false);
-window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !$('shade').hidden) drawer(false);
+$('continue-task').onclick = () => {
+  const t = records.get(selected);
+  if (t?.status !== 'failed') return;
+  if (t.continued_as) navigate(t.continued_as);
+  else if (t.saved_steps) confirmRun(t.prompt, t.scenario, true, t);
+};
+$('retry').onclick = () => {
+  const t = records.get(selected);
+  if (t?.status === 'failed') confirmRun(t.prompt, t.scenario, true);
+};
+route();
+loadList();
+const clockTimer = setInterval(() => {
+  const task = records.get(selected);
+  if (pending(task)) elapsed({ ...task, events: activityEvents });
+}, 1000);
+const historyTimer = setInterval(() => {
+  for (const task of pendingTasks()) if (task.id !== selected || !stopActivity) refresh(task.id);
+}, 5000);
+window.addEventListener('pagehide', (event) => {
+  if (event.persisted) return;
+  clearInterval(clockTimer);
+  clearInterval(historyTimer);
+  stopActivity?.();
 });
-matchMedia('(max-width:950px)').onchange = () => drawer(false);
-render();
-load();
-setInterval(() => {
-  for (const task of records.values()) if (pending(task)) refresh(task.id);
-}, 2000);

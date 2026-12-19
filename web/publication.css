@@ -1,0 +1,362 @@
+@import './sideproof.css';
+
+.proof-shelf,
+.proof-choice,
+.proof-pair,
+.proof-body {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.proof-shelf {
+  margin: 18px 0 32px;
+}
+.proof-shelf button {
+  display: flex;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 16px;
+  padding: 16px;
+  white-space: normal;
+  line-height: 1.6;
+}
+.proof-shelf small,
+.proof-open {
+  display: block;
+  margin-top: 4px;
+}
+.proof-open {
+  color: var(--blue);
+  font-size: 13px;
+  margin-top: 12px;
+}
+.proof-open .ico {
+  vertical-align: middle;
+  width: 15px;
+}
+.operations {
+  --edition: #4169db;
+}
+.delivery {
+  --edition: #008763;
+}
+.office {
+  --edition: #aa5015;
+}
+.proof-cover {
+  display: grid;
+  flex: none;
+  align-content: start;
+  width: 72px;
+  height: 102px;
+  box-shadow: 3px 4px 0 var(--line);
+  background: #fff;
+  border: 1px solid #dfe5ef;
+  border-top: 6px solid var(--edition);
+  padding: 14px 6px;
+  color: #192843;
+  font: 700 14px var(--serif);
+}
+.proof-cover:after {
+  content: '';
+  display: block;
+  width: 45%;
+  margin-top: 18px;
+  border-top: 3px solid var(--edition);
+  border-bottom: 1px solid var(--edition);
+  height: 6px;
+}
+#modal.proof-modal {
+  width: 1250px;
+  max-height: 95dvh;
+}
+.proof-modal .modal-body {
+  padding: 0;
+}
+.proof-body {
+  grid-template-columns: 365px minmax(0, 1fr);
+  gap: 0;
+  height: calc(94dvh - 144px);
+  min-height: 340px;
+}
+.proof-left {
+  overflow: auto;
+  min-width: 0;
+  padding: 18px 20px;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.proof-left h3 {
+  font-size: 15px;
+  margin: 16px 0 8px;
+}
+.proof-left label {
+  margin: 10px 0;
+  font-size: 13px;
+  min-width: 0;
+  gap: 6px;
+}
+.proof-left textarea,
+.proof-left select {
+  font-size: 14px;
+  padding: 8px;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+}
+.proof-choice {
+  gap: 6px;
+  margin: 13px 0;
+}
+.proof-choice button {
+  padding: 9px 0;
+  border-top: 4px solid var(--edition);
+  font-size: 13px;
+}
+.proof-choice button[aria-pressed='true'] {
+  background: var(--soft);
+  color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.proof-ticks,
+.proof-left .proof-check,
+.proof-nav,
+.proof-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.proof-left .proof-check {
+  gap: 7px;
+  cursor: pointer;
+}
+.proof-ticks .proof-check {
+  margin: 0;
+}
+.proof-left .proof-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--blue);
+  margin: 0;
+}
+#proof-list {
+  border-block: 1px solid var(--line);
+  padding: 5px 0;
+}
+#proof-list button {
+  width: 100%;
+  padding: 7px 8px;
+  gap: 10px;
+  justify-content: flex-start;
+  font-size: 14px;
+  text-align: left;
+  border: 1px solid transparent;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  line-height: 1.5;
+}
+#proof-list span {
+  flex: 1;
+  min-width: 0;
+}
+#proof-list button[aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--soft);
+}
+#proof-tools {
+  margin: 14px 0;
+  min-width: 0;
+}
+#proof-tools strong {
+  font-size: 14px;
+}
+#proof-tools .actions {
+  gap: 4px;
+}
+.proof-record,
+.proof-disclose {
+  display: block;
+  padding: 10px 12px;
+  background: var(--cream);
+  color: var(--warn);
+  border-radius: 6px;
+  font-size: 13px;
+}
+.proof-record p {
+  margin: 5px 0;
+}
+.proof-pair {
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: -10px;
+}
+.proof-right {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--base);
+  border-left: 1px solid var(--line);
+}
+.proof-nav {
+  padding: 9px 18px;
+  gap: 10px;
+  font-size: 14px;
+}
+.proof-nav strong {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+.proof-nav select {
+  width: auto;
+  min-height: 32px;
+  font-size: 13px;
+  padding: 5px;
+}
+#proof-frame {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  background: #525659;
+}
+#proof-frame iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+#proof-frame.outdated {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.proof-footer {
+  border-top: 1px solid var(--line);
+  padding: 11px 20px;
+  justify-content: space-between;
+  background: var(--paper);
+  position: sticky;
+  bottom: 0;
+}
+.proof-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+  font-size: 13px;
+  padding: 9px 14px;
+  background: var(--soft);
+  border-radius: 8px;
+}
+.proof-info > span {
+  margin-right: auto;
+}
+.proof-info p {
+  width: 100%;
+  margin: 0;
+  white-space: pre-wrap;
+}
+@media (max-width: 1180px) {
+  .proof-shelf {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.proof-mobile {
+  display: none;
+}
+.proof-values {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  margin: 8px 0 16px;
+  font-variant-numeric: tabular-nums;
+}
+.proof-values dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+}
+@media (max-width: 860px) {
+  .proof-mobile {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    position: sticky;
+    top: 55px;
+    background: var(--paper);
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--line);
+    z-index: 3;
+  }
+  .proof-mobile small {
+    margin-left: auto;
+  }
+  .proof-mobile button[aria-pressed='true'] {
+    background: var(--soft);
+    color: var(--blue);
+  }
+  .proof-body:not(.show-pdf) .proof-right,
+  .proof-body.show-pdf .proof-left {
+    display: none;
+  }
+  .proof-body {
+    grid-template-columns: 100%;
+    height: auto;
+  }
+  .proof-left {
+    overflow: visible;
+  }
+  .proof-right {
+    border: 0;
+    min-height: 68dvh;
+  }
+  .proof-footer small {
+    display: none;
+  }
+  .proof-footer {
+    justify-content: flex-end;
+  }
+  .proof-right iframe {
+    min-height: 61dvh;
+  }
+  .proof-shelf {
+    grid-template-columns: 100%;
+  }
+  .proof-nav {
+    padding: 10px;
+  }
+  .proof-left {
+    padding: 16px;
+  }
+  .proof-footer {
+    padding: 10px;
+  }
+  .proof-footer button {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .proof-left .proof-check {
+    font-size: 13px;
+  }
+  .proof-modal .modal-title {
+    padding: 10px 14px;
+  }
+}
+@media (max-width: 425px) {
+  .proof-choice button {
+    font-size: 12px;
+  }
+  .proof-shelf button {
+    gap: 10px;
+    padding: 12px;
+  }
+  .proof-cover {
+    width: 65px;
+  }
+  .proof-ticks {
+    gap: 8px;
+  }
+  .proof-left .proof-check {
+    gap: 4px;
+  }
+}

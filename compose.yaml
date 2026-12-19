@@ -31,6 +31,8 @@ services:
       context: .
       dockerfile: Dockerfile.api
     network_mode: service:gateway
+    environment:
+      - OFFICE_MODE
     depends_on:
       gateway:
         condition: service_healthy

@@ -1,7 +1,7 @@
 """One isolated real-model test per role. No previous role output feeds a later test."""
 import json
 import secrets
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from .gateway import Gateway
 
@@ -23,8 +23,9 @@ def main():
         matched = all(term in answer for term in required)
         if not matched:
             failures.append(role)
-        print(json.dumps(dict(utc=datetime.now(timezone.utc).isoformat(), task=test, agent=role,
-                              case=case, output=answer, required=required, passed=matched), ensure_ascii=False), flush=True)
+        result = {'utc': datetime.now(UTC).isoformat(), 'task': test, 'agent': role,
+                  'case': case, 'output': answer, 'required': required, 'passed': matched}
+        print(json.dumps(result, ensure_ascii=False), flush=True)
     if failures:
         raise SystemExit('Check failed: ' + ', '.join(failures))
 

@@ -1,140 +1,92 @@
-# 多智能体办公协作系统
+# 协作笺 · 多智能体办公协作系统
 
-本目录是项目开发根目录。所有开发命令从本目录或子目录执行。项目文件、依赖、运行状态、日志、临时产物和交付材料均放在本目录内。运行 OpenClaw 时需显式指定项目独立的配置、状态和工作区路径，避免写入个人默认环境。
+在一个本地工作台里核对表格与文档、起草报告、协作审核并导出 Word、PDF 和 Markdown。首页的两张季报卡直接进入课程规定的五角色流程。使用个人或团队工作库都请只监听本机回环地址。
 
-目标是由 Manager、Planner、Data、Writer 和 Checker 协作完成技术部和行政部季度汇报。两个场景均应保留可复现的输入、角色交接记录、审核结果和最终文档。
+[完整运行手册](docs/运行手册.md) · [本地模型验证](docs/本地模型验证.md) · [第十轮开发计划](docs/第十轮开发计划.md)
 
-## 已选技术方案
+## 先打开工作台
 
-- 定制轻量 Web 界面，接入 OpenClaw 原生五 Agent 协作。Python 工具负责数据处理、校验与导出。
-- 优先跑通自定义 OpenAI 兼容 API，复用框架的主流厂商 API 密钥适配，预留服务商支持的订阅授权。密钥、登录令牌和个人凭据不得进入版本库或提交包。
-- Windows 本机开发调试，Docker Compose 用于复现与交付。两端共用业务代码、样例数据和验收用例。
-
-## 仓库与配置
-
-代码仓库为 [SWAlbert-0/office-agents](https://github.com/SWAlbert-0/office-agents)，主分支为 `main`。克隆后从仓库根目录运行命令。课程原件和组内会话记录单独保留。
-
-网关配置由 `scripts/p0.mjs` 生成，OpenClaw 会话、运行日志、任务数据库和输出位于 `.runtime/`，Docker 使用其 `docker/` 子目录。原始目录包含凭据、会话和用户输入，应排除在提交包之外。`evidence/` 保存筛选后的实验记录。
-
-## 运行协作笺工作台
-
-复制 `.env.example` 为 `.env`，填写支持工具调用的 OpenAI Chat Completions 兼容地址、模型 ID 和密钥。地址以 `/v1` 结尾。也可向启动进程注入同名环境变量。一次任务会产生多轮模型调用，使用模拟数据即可。仅限本机单用户使用，禁止将服务端口暴露至公网。
-
-### Docker Compose
-
-需要 Docker 的 Linux 容器引擎和 Compose V2 或更高版本。首次构建需联网下载镜像、依赖和文泉驿中文字体。用本机用户预建挂载目录，确保容器用户 UID 1000 能够读写。Windows Docker Desktop 默认支持项目路径挂载。
-
-```powershell
-New-Item -ItemType Directory -Force .runtime/docker/team,.runtime/docker/api
-docker compose up --build -d --wait --wait-timeout 420
-docker compose ps
-```
-
-访问 http://127.0.0.1:8000/ 。两个容器共用网络命名空间，仅向宿主机发布工作台端口。停止时用 `docker compose down`，挂载目录中的历史保留。若看到启动失败，先检查 `docker compose logs --tail 30 gateway api` 和 `.runtime/docker/team/console.log`，不要公开原始日志。
-
-### Windows x64 开发
-
-需要系统 Node.js 24 与 npm、uv 和 Python 3.11。准备项目依赖后启动第一终端，直到显示 `PASS Gateway`。如本机缺少 Python，请先完成下文 Python 开发环境的安装步骤。
-
-```powershell
-./scripts/setup-p0.ps1
-$node = '.\.runtime\node\node_modules\node-win-x64\bin\node.exe'
-& $node --env-file-if-exists=.env scripts/p0.mjs --team
-```
-
-第二终端从相同目录启动应用。访问 http://127.0.0.1:18080/ 。关闭时先等待任务完成，再依次在第二、第一终端按 Ctrl+C。
+从项目根目录运行。Python 3.11、uv 和 `uv.lock` 管理应用依赖。Windows x64 与 Linux 容器均可使用。下面是 PowerShell 示例。
 
 ```powershell
 uv sync --locked
-uv run --locked python -m uvicorn office_api.main:app --host 127.0.0.1 --port 18080
+uv run --locked python -m uvicorn office_api.main:app --host 127.0.0.1 --port 18080 --no-access-log
 ```
 
-任务数据库只允许一个进程接管。请勿使用多个 worker。中断后原有排队和执行中的任务会标为失败，避免重复扣费。中文字体由 `config.yaml` 定义，可通过 `OFFICE_CJK_FONT` 指向可嵌入的中文 TrueType 字体。
+打开[工作台](http://127.0.0.1:18080/)，选[新建报告](http://127.0.0.1:18080/#new)。可从空白、模板、表格、文档、自定义大纲或周期计划开始。选本地规则无需网关。个人库无登录保护，已有团队库默认沿用团队登录。启用团队空间前请阅读[权限与初始化步骤](docs/运行手册.md#启用团队空间)。同一数据目录只能启动一个服务进程。
 
-### 复现场景与核对
+## 复现两个规定场景
 
-1. 输入“生成2026年第二季度技术部工作汇报，包含项目进度、人员考勤、成果统计，格式为Markdown，导出为PDF”。核对 4 个项目中 3 项已完成、1 项进行中，出勤 588/600 人日，出勤率 98%，成果 3 项。下载两个文件核对中文和内容。
-2. 输入“生成2026年第一季度行政部工作汇报，重点突出行政服务满意度，格式为Markdown”。核对 360 件服务、10 份有效问卷、8 份满意、1 份空白已排除，满意度 80%。确认未混入技术部数据。
-3. 在历史任务中切换两份报告。工作台每两秒查询进度，右侧只展示通过审核的定稿。`GET /api/tasks` 和 `GET /api/tasks/{id}` 可核对事件与文件地址。
+从首页选「生成技术部季报」或「生成行政部季报」。两项均需运行 OpenClaw 网关。核对预填原文、发送范围和模型来源后再确认。选择「本地规则示例」只生成普通草稿。
 
-### 测试命令
+| 入口 | 业务检查 | 输出 |
+| --- | --- | --- |
+| [技术部 2026 Q2](http://127.0.0.1:18080/quick.html?scene=tech) | 4 个项目中 3 个完成、1 个进行中，588/600 人日，出勤率 98%，3 项成果 | Markdown、PDF |
+| [行政部 2026 Q1](http://127.0.0.1:18080/quick.html?scene=admin) | 回收 11 份，空白 1 份，8/10 满意，满意度 80%，办理量 360 件单列 | Markdown |
 
-```powershell
-uv run --locked python -m unittest discover -s tests -v
-docker build --target test -f Dockerfile.api -t office-agents-tests .
-docker run --rm office-agents-tests
-```
+### 在线网关
 
-本机团队网关在线时可另行执行 `uv run --locked python -m office_flow.probe`，真实触发七次交接，验证错误数据退回、修正和复核。容器部署可用 `docker compose exec api python -m office_flow.probe`。用 `uv run --locked python scripts/trace.py .runtime/team 任务编号` 复核数据库中的原生发送与接收工具记录，容器目录改为 `.runtime/docker/team`。本机服务的 30 分钟可用性采样命令为 `uv run --locked python scripts/stability.py`。
-
-## P0 · 网关、模型和工具验证
-
-P0 固定 OpenClaw 2026.12.14。Windows x64 使用系统 npm 引导安装项目专用 Node 24.22.1 和网关，Docker 使用同版本官方镜像。两种方式任选其一即可独立测试。真实调用会消耗所配置服务商的额度。
-
-从项目根目录复制 `.env.example` 为 `.env`，填写兼容 Chat Completions 的 `OFFICE_BASE_URL`（到 `/v1` 为止）、`OFFICE_MODEL` 和 `OFFICE_API_KEY`。也可以由父进程提供这三个变量。不要将个人 DSH 配置或密钥复制进代码。容器访问宿主机时，容器的 localhost 指向它自身。
-
-### Windows x64
-
-```powershell
-./scripts/setup-p0.ps1
-$node = '.\.runtime\node\node_modules\node-win-x64\bin\node.exe'
-& $node --env-file-if-exists=.env scripts/p0.mjs
-```
-
-如需使用官方界面，在上面最后一行追加 `--serve`。打开 `http://127.0.0.1:18799/`，使用 `.runtime/demo/token` 中本次生成的本机网关令牌验证，选择 hello 后发送消息。该令牌具备网关管理权限，不要截图或共享。按 Ctrl+C 停止。端口被占用时可设置 `OFFICE_PORT`。
-
-### Docker Compose
+使用 Docker Engine 与支持 `!override` 的 Compose 2.24.4 以上版本。没有 `.env` 时按 `.env.example` 配置模型和端点。默认示例为 MiniMax 中国站的 DeepSeek Flash，仅使用对应服务的订阅密钥。密钥放在当前进程环境变量 `OFFICE_API_KEY`，见[隐藏输入说明](docs/运行手册.md#用-minimax-中国站-m-plan-调用-deepseek-flash)。
 
 ```powershell
 docker compose build
 docker compose run --rm p0
+docker compose up -d --wait --wait-timeout 420 gateway api
 ```
 
-容器只在内部回环端口执行测试，无需发布端口。镜像不包含服务商密钥。仅在可信环境中运行，有 Docker 管理权限的用户能查看运行容器的环境变量。
+P0 调用真实模型检查 HelloAgent 和随机文件交接。再访问[容器工作台](http://127.0.0.1:8000/)，宿主机独立服务和容器工作库分开。使用完成后执行 `docker compose down`。原始网关状态和令牌留在 `.runtime/`，禁止打包或截图。Windows 直接启动网关的步骤见[运行手册](docs/运行手册.md#windows-x64-开发)。
 
-### 验收与复核
+### 本机开源模型实验
 
-冒烟测试会启动新的网关并依次验证就绪接口、控制面板 HTML、HelloAgent 回复和跨角色工具调用。Manager 只有发送会话消息的权限，Planner 用 `read` 读取本次生成的 96 位随机值。测试请求不包含答案，Manager 必须返回相同的值才通过。测试结束自动停止网关。
-
-控制台打印本次运行目录。Windows 为 `.runtime/p0-…`，容器映射到宿主机 `.runtime/docker/p0-…`。启动异常时检查对应的 `console.log`。冷启动可能耗时数分钟。原始目录仅供本地调试，包含私有会话，不可整目录打包。
-
-网关退出后，使用以下命令独立复核数据库中的实际消息顺序，将参数替换成本次宿主机目录。脚本仅输出时间、角色和动作，使用当前版本的 SQLite 表结构。遇到压缩的助手消息或重复调用时会因证据不完整或顺序不一致而拒绝通过。
+需要 Node 24、OpenClaw 2026.12.14、回环监听的 Ollama 和本机已有的 `qwen3.5:4b`。Windows x64 可执行 `scripts/setup-p0.ps1` 安装项目内网关。仅语义检索需要 `bge-m3:latest`。命令不下载权重。先运行 P0，再独立观察两种纠错模式。
 
 ```powershell
-uv run --locked python scripts/verify_p0.py .runtime/p0-实际编号
+node scripts/p0.mjs --ollama
+node scripts/p0.mjs --ollama --probe
+node scripts/p0.mjs --ollama --probe --assisted
 ```
 
-## 分阶段开发验收
+第三条启用 Data 核算和 Checker 复核插件。失败时查看临时目录中的 `result.json`。按[本地模型验证](docs/本地模型验证.md)另启五角色网关和独立个人应用。默认 Compose 不能直接访问仅监听宿主机回环地址的 Ollama。模型调用可能出错，交付前必须核对数据与引文。
 
-1. 验证网关、官方界面与 HelloAgent，确认兼容 API 能完成一次实际工具调用。
-2. 使用同一任务编号跟踪 Manager → Planner → Data → Writer → Checker → Manager，每一跳均记录实际收发，验证审核失败后的修正与重新验收。
-3. 通过定制 Web 界面提交任务、查看进度和下载报告。技术部 2026 年第二季度覆盖项目进度、考勤与成果，输出 Markdown 和 PDF。行政部 2026 年第一季度突出满意度，输出 Markdown。核对源数据并检查两次任务互不串用数据。
+## 选择智能建报方式
 
-## Python 开发环境
+在「智能建报」核算预览中选择起草方式。默认本地规则无需模型。选择「本机 Qwen」时，应用直连本机 Ollama 上已有的 `qwen3.5:4b`，按固定字段完成规划、资料核对、写作和两轮判断，不要求 OpenClaw。选择「五角色协作」则由现有 OpenClaw 网关进行角色交接，可使用已配置的本机或在线模型。课程季报入口仍需真实网关。
 
-使用 uv 管理 Python 3.11、项目虚拟环境和依赖。已有 3.11 时直接复用。为避免隐式下载到项目外，已关闭自动下载。若本机缺少 3.11，在项目根目录的 PowerShell 中先执行以下命令，后续新终端也需设置同一 `UV_PYTHON_INSTALL_DIR`。
+两种模型路线都要确认大纲。规划阶段只传已选文档的摘录编号，确认后才会发送单独授权的原句。使用统计表和制度摘录的混合样例时，本机 Qwen 选择跟进建议，具体统计、逐月事实及可核实的制度对照由程序生成。审核器会按同一期间复核低分份数、满意份数、有效问卷数、满意度和考勤差额，季度合计不能替代月度值。直连同一个模型多次检查不能代替他人复核。示例与复现见[本机模型说明](docs/本地模型验证.md#第十三轮本机混合建报)。
+
+## 中断后继续处理
+
+季报和改写遇到模型中断且已有合格结果时，可核对范围后继续。系统另建后续任务，逐步核验已保存的答复，重复确认只对应同一后续任务。明确退回、版本变化或资料不一致时请先处理具体问题。未确认的模型请求可能再次计费。详见[可靠性与续办](docs/运行手册.md#第十二轮可靠性与续办)。
+
+选区改写仅使用所选原文、改写要求与资料类型，不向模型附带统计摘要。需要结合统计数据时请用分节改写。季报审核允许补充与事实相符的建议和拟负责岗位。审核给不出具体理由时会停止，保留原文。
+
+## 核对初稿和版面
+
+- 在智能建报的「审核初稿」和「验收报告」中展开分项结果，分别查看统计口径、原文与出处、结论与依据。表达建议单列，只有前三项的冲突会触发业务返工。带业务插件的模型需提供分项判断，本地规则仅显示程序检查。课程季报沿用独立的底稿比对和模型验收流程。
+- 在编辑器打开「成品对照」，停笔约一秒即可核对当前内容的真实 PDF。基础稿、专业稿均可使用，窄屏可在正文和成品间切换。预览不保存正式版本，交付前请保存并确认版本号。Word 的分页取决于客户端。
+- [课程录制与稳定性复现](docs/运行手册.md#课程录制与稳定性)说明如何用已有本机模型在空库中录制两条原始需求、采样和核对下载件。模型回复有随机性，成功与失败按每次运行分别记录。
+
+## 协作与审核
+
+- FastAPI 接收请求，SQLite 记录任务、角色活动和阶段成果。五角色按 Manager → Planner → Data → Writer → Checker → Manager 交接。智能建报在大纲确认时暂停，失败可从原步骤继续，或另开本地规则副本。重启不会自动重放模型任务。
+- OpenClaw 原生 `sessions_send` 和 `read` 完成交接。`plugins/office-metrics/` 给 Data 和 Checker 分别注册只读统计与核验工具。业务授权绑定角色和本次收件会话。程序复核结果，缺少预期工具记录或存在数值冲突时拒绝放行。文档、项目和服务量没有可用的考勤或问卷比例时沿用其他校验。
+- `config.yaml` 决定课程模拟数据路径、口径和中文字体。`scripts/p0.mjs` 生成隔离的 `openclaw.json`。工作台可显示当前网关来源，切换模型需要改启动配置。没有自动从本地切换到在线模型。
+- 协作面板通过 SSE 展示状态、耗时、尝试和返工。断线后按任务内序号补取，连续失败会改用增量轮询。活动记录只展示核准的状态字段。
+- 正文和大纲的自动暂存与正式版本分开。看到「已暂存」后可在同一账号恢复，旧版本需要比较差异。断网或关页过快可能无法保留最后输入。个人偏好在本次确认时可选用。知识库默认按字面搜索，选用本机语义检索前逐次授权，引用原文还须单独勾选。
+
+## 测试与证据
 
 ```powershell
-$env:UV_PYTHON_INSTALL_DIR = "$PWD\.uv-python"
-uv python install 3.11 --no-bin
+uv run --locked python -m unittest discover -s tests
+uv run --locked python -m unittest discover -s scripts -p 'test_*.py'
+node --test scripts/test_metrics.mjs scripts/test_ollama.mjs
+uv run --locked python scripts/check_review.py
+uv run --locked python scripts/check_sideproof.py
+uv run --locked python scripts/check_home.py
+uv run --locked python scripts/check_writing.py
+uv run --locked python scripts/check_activity.py
 ```
 
-在项目根目录同步环境并验证解释器。
+Chrome 测试需安装[手册所列的本机依赖](docs/运行手册.md#测试命令)，使用隔离工作库。模型测试另行运行。在 Bash 下执行 `bash scripts/check_flash.sh --live probe` 和 `bash scripts/check_flash.sh --live tech admin mixed section selection` 会消耗订阅额度。`--preflight` 使用固定回复，仅供协议验证。检查业务与原生证据时分别查看 `checks_passed`、`business_tools`、`tools_matched` 和 `passed`。
 
-```powershell
-uv sync --locked
-uv run --locked python --version
-```
-
-用 `uv add 包名` 添加运行依赖，`uv add --dev 包名` 添加开发依赖，`uv remove 包名` 移除运行依赖。一起提交 `pyproject.toml`、`uv.lock` 和 `.python-version`。本地 `.venv`、`.uv-cache` 和 `.uv-python` 不进入版本库、镜像构建上下文或交付包。
-
-P0 镜像仅运行网关和 Node 测试。Python 复核脚本在宿主机执行。后续业务工具容器计划使用 Python 3.11 和 `uv sync --locked --no-dev`，在容器内按同一锁文件创建 Linux 环境。
-
-## 每个完整功能或迭代的验收
-
-1. 在本机执行对应测试，检查输入、输出与日志。
-2. 同步核对容器依赖、配置、挂载与启动命令，必要时更新，重新构建并启动容器。
-3. 检查服务健康状态，在容器中复测该功能和已有关键路径。文档导出涉及中文字体时检查 PDF 显示。
-4. 在提交说明或测试记录中写明两端验证结果，标注失败或未验证项。组内另行汇总会话记录。
-
-P0 独立验证两个协作角色和一个环境测试角色，与五角色模式默认共用端口。并行启动时请为 P0 单独设置 `OFFICE_PORT`。
+开发命令、运行状态和交付资料均保留在项目目录内。不要上传 `.env`、`.runtime/`、原始日志、模型权重、工作库或个人资料。`outputs/` 下已封存的审阅材料对应各自版本。新版课程报告与视频须以同一候选版本重新验收。

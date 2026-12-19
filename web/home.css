@@ -1,0 +1,400 @@
+/* Workbench and the report chooser share the existing workspace colour tokens. */
+#rail .logo {
+  padding-block: 16px;
+}
+#rail .create {
+  margin-bottom: 10px;
+}
+#rail nav small {
+  margin: 10px 12px 3px;
+  padding-top: 9px;
+}
+#rail nav a,
+#rail .rail-end button {
+  min-height: 39px;
+  margin-block: 1px;
+  padding-block: 7px;
+  gap: 10px;
+}
+#rail .rail-end {
+  padding-top: 12px;
+}
+#rail .local {
+  margin-top: 7px;
+  padding-top: 12px;
+}
+.course-entry {
+  margin-bottom: 24px;
+}
+.course-heading,
+.home-environment,
+.course-link,
+.course-copy strong,
+.writing-choices a {
+  display: flex;
+  align-items: center;
+}
+.course-heading {
+  flex-wrap: wrap;
+  gap: 3px 14px;
+  margin-bottom: 12px;
+}
+.course-heading small,
+.course-copy small,
+.home-environment,
+.writing-choices small {
+  font-size: 13px;
+}
+.course-options,
+.writing-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+}
+.course-link {
+  --accent: var(--blue);
+  --tint: #e5edff;
+  --edge: #c9d7f7;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  background: linear-gradient(110deg, var(--paper), var(--tint));
+  padding: 19px 24px;
+  overflow: hidden;
+}
+.course-link.admin {
+  --accent: #12695c;
+  --tint: #daefeb;
+  --edge: #bddfd9;
+}
+.course-copy strong {
+  color: var(--accent);
+  font-size: 20px;
+  gap: 11px;
+  margin-bottom: 5px;
+}
+.course-copy .ico {
+  width: 22px;
+  height: 22px;
+}
+.course-copy small {
+  margin-bottom: 3px;
+}
+.course-paper {
+  position: relative;
+  flex: none;
+  width: 72px;
+  height: 94px;
+  padding: 5px 10px;
+  color: var(--accent);
+  font: 20px/1.7 Georgia, serif;
+  border-top: 5px solid;
+  background: var(--paper);
+  transform: rotate(7deg) translateY(10px);
+  box-shadow: 0 4px 15px #19284314, -7px 6px 0 var(--edge), -8px 7px 0 var(--paper);
+}
+.course-paper::after {
+  content: '';
+  display: block;
+  height: 29px;
+  border-top: 2px solid;
+  margin-top: 2px;
+  background: repeating-linear-gradient(transparent 0 7px, var(--edge) 7px 9px);
+}
+.course-link:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+}
+.home-environment {
+  gap: 8px;
+  color: var(--muted);
+  margin-top: 9px;
+}
+.home-environment .ico {
+  width: 16px;
+}
+.home-environment button {
+  flex: none;
+  padding-inline: 5px;
+}
+#home-inference strong {
+  color: var(--ink);
+  margin-right: 6px;
+}
+#home-inference.unchecked {
+  color: var(--warn);
+}
+.writing-options,
+.blank-report {
+  max-width: 930px;
+  margin-inline: auto;
+}
+.blank-report {
+  max-width: 660px;
+}
+.blank-report label:first-child {
+  margin-top: 0;
+}
+.writing-options .brief-box {
+  margin-bottom: 0;
+}
+.writing-options .home-environment {
+  margin-bottom: 24px;
+}
+.writing-choices a {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  gap: 14px;
+  padding: 16px 18px;
+}
+.writing-choices a:hover {
+  border-color: var(--blue);
+}
+.writing-choices a > .ico:first-child {
+  color: var(--blue);
+  width: 22px;
+  height: 22px;
+}
+.writing-choices a > .ico:last-child {
+  margin-left: auto;
+  color: var(--muted);
+  width: 15px;
+}
+.writing-choices strong {
+  font-size: 16px;
+}
+.writing-choices small {
+  margin-top: 3px;
+}
+.local-examples {
+  margin-top: 28px;
+}
+.local-examples .section-title {
+  margin-bottom: 0;
+  flex-wrap: wrap;
+}
+.local-examples p {
+  margin: 3px 0 12px;
+  font-size: 13px;
+}
+@media (prefers-color-scheme: dark) {
+  .course-link {
+    --tint: #223b69;
+    --edge: #38578a;
+  }
+  .course-link.admin {
+    --accent: #85dbcb;
+    --tint: #133b3c;
+    --edge: #346362;
+  }
+}
+@media (min-width: 961px) and (max-height: 850px) {
+  #rail .logo {
+    padding-block: 11px;
+  }
+  #rail nav a,
+  #rail .rail-end button {
+    min-height: 34px;
+    padding-block: 5px;
+  }
+  #rail nav small {
+    margin-top: 7px;
+    padding-top: 5px;
+  }
+}
+@media (max-width: 960px) {
+  #rail nav a,
+  #rail .rail-end button {
+    min-height: 44px;
+  }
+  .course-link {
+    padding: 15px 18px;
+  }
+  .course-paper {
+    width: 55px;
+    height: 78px;
+    font-size: 17px;
+  }
+  .course-copy strong {
+    font-size: 18px;
+  }
+}
+@media (max-width: 700px) {
+  .course-entry {
+    margin-bottom: 18px;
+  }
+  .course-heading {
+    display: block;
+    margin-bottom: 9px;
+  }
+  .course-options,
+  .writing-choices,
+  .local-examples .two {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .course-link,
+  .writing-choices a {
+    padding: 12px 14px;
+  }
+  .course-copy strong,
+  .course-copy small {
+    margin-bottom: 2px;
+  }
+  .course-copy > span,
+  .home-environment {
+    font-size: 13px;
+  }
+  .home-environment {
+    align-items: start;
+    gap: 5px;
+    margin-top: 12px;
+  }
+  .home-environment .ico {
+    margin-top: 2px;
+  }
+  .home-environment button {
+    margin-top: -5px;
+    padding-inline: 2px;
+  }
+}
+@media (max-width: 370px) {
+  .course-paper,
+  .home-environment .ico {
+    display: none;
+  }
+  .course-heading small {
+    font-size: 12px;
+  }
+}
+
+/* Course form and its final confirmation. No changes to the task progress surface. */
+#compose {
+  min-width: 0;
+}
+#compose .intro {
+  margin-bottom: 12px;
+}
+.quick-environment {
+  padding: 7px 15px 12px;
+  margin-bottom: 15px;
+  background: var(--pale);
+  border-radius: 9px;
+  font-size: 14px;
+}
+#quick-inference,
+#confirm-inference {
+  overflow-wrap: anywhere;
+}
+#quick-inference.unchecked {
+  color: var(--error);
+}
+#compose .field-label {
+  margin-top: 6px;
+}
+#compose #advanced[open] {
+  margin-bottom: 6px;
+}
+#compose #privacy {
+  margin-top: 8px;
+}
+#quick-confirm {
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  width: min(500px, 100% - 32px);
+  max-height: calc(100% - 32px);
+  border-radius: 14px;
+}
+#quick-confirm .confirm-body {
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+#quick-confirm p {
+  margin: 4px 0 14px;
+  font-size: 14px;
+}
+#confirm-prompt {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--bg);
+  white-space: pre-wrap;
+  max-height: 24vh;
+  overflow-y: auto;
+}
+#quick-confirm #confirm-inference {
+  color: var(--error);
+  margin-bottom: 0;
+}
+#quick-confirm .confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+@media (min-width: 1061px) {
+  .quick-environment {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 12px;
+    align-items: center;
+    padding-block: 7px;
+    margin-bottom: 12px;
+  }
+  .quick-environment .line {
+    display: contents;
+  }
+  #check-inference {
+    order: 1;
+  }
+}
+@media (max-height: 900px) {
+  #create .creation {
+    padding-top: 18px;
+  }
+  #compose h1 {
+    font-size: 26px;
+  }
+  #compose .intro {
+    margin: 3px 0 10px;
+  }
+  #compose .option {
+    padding-block: 9px;
+    margin-bottom: 8px;
+  }
+  #compose #advanced summary {
+    min-height: 38px;
+  }
+  #compose textarea {
+    padding-block: 8px;
+    min-height: 70px;
+  }
+  #compose .commit {
+    margin-top: 12px;
+  }
+}
+@media (min-width: 1061px) and (max-height: 900px) {
+  #compose #prompt {
+    height: 74px;
+  }
+}
+@media (max-width: 640px) {
+  #quick-confirm .confirm-actions button {
+    padding-inline: 10px;
+  }
+  #compose .option {
+    padding-block: 10px;
+    row-gap: 0;
+    margin-bottom: 8px;
+  }
+  #compose .option small {
+    margin-top: 0;
+  }
+  #compose .quick-environment {
+    font-size: 13px;
+  }
+}
