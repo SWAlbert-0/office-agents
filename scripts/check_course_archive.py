@@ -99,7 +99,15 @@ def verify(folder, archive=None):
         if p.suffix == '.docx':
             with ZipFile(io.BytesIO(data)) as package:
                 assert package.testzip() is None
-            assert Document(io.BytesIO(data)).tables
+            doc = Document(io.BytesIO(data))
+            paragraphs = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
+            assert paragraphs, name
+            if name.startswith('编辑建议/'):
+                # The two course briefs contain prose and lists. Check against their companion text.
+                lines = p.with_suffix('.md').read_text(encoding='utf8').splitlines()
+                assert paragraphs == [re.sub(r'^(?:##?|-) ', '', line) for line in lines if line.strip()], name
+            else:
+                assert len(doc.tables) >= 2, name
         if p.suffix in ('.json', '.jsonl', '.md', '.txt'):
             text = data.decode('utf-8-sig')
             assert not re.search(
