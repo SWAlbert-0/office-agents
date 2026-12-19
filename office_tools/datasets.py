@@ -10,6 +10,7 @@ import zlib
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 
 from lxml import etree
 
@@ -417,6 +418,13 @@ def _metric(label, value, unit):
     return {'label': label, 'value': value, 'unit': unit}
 
 
+def lowest_attendance(rows):
+    """Keep tied periods together, comparing the actual ratios before rounding."""
+    rates = [(row, Fraction(row[2], row[1])) for row in rows]
+    minimum = min(rate for _, rate in rates)
+    return [row for row, rate in rates if rate == minimum]
+
+
 def _percent(part, total):
     value = round(100 * part / total, 2)
     return int(value) if value.is_integer() else value
@@ -462,12 +470,19 @@ def analyze(rows: list[dict], kind: str, department: str, period: str, *, week_s
         rate = _percent(attended, expected)
         metrics = [_metric('出勤率', rate, '%'), _metric('应到', expected, '人日'), _metric('实到', attended, '人日')]
         headline = f'本期出勤率为 {rate:g}%，应到 {expected} 人日，实到 {attended} 人日。'
-        lowest = min(table, key=lambda r: r[2] / r[1])
+        lows = lowest_attendance(table)
         difference = expected - attended
         insight = f'本期应到与实到相差 {difference} 人日。'
         if len(table) > 1:
-            insight = (f'{lowest[0]} 出勤率为 {lowest[-1]:g}%，为本期最低，'
-                       f'当月应到与实到相差 {lowest[1] - lowest[2]} 人日。' + insight)
+            lowest = lows[0]
+            if len(lows) == len(table):
+                insight = f'有记录的各月出勤率相同，均为 {lowest[-1]:g}%。' + insight
+            elif len(lows) > 1:
+                months = '、'.join(row[0] for row in lows)
+                insight = f'{months} 的出勤率并列最低，均为 {lowest[-1]:g}%。' + insight
+            else:
+                insight = (f'{lowest[0]} 出勤率为 {lowest[-1]:g}%，为本期最低，'
+                           f'当月应到与实到相差 {lowest[1] - lowest[2]} 人日。' + insight)
         note = '每部门每月一条汇总，出勤率按实到总人日除以应到总人日计算。'
     elif kind == 'surveys':
         headers = ['月份', '有效问卷（份）', '满意（份）', '满意度（%）']
@@ -500,8 +515,16 @@ def analyze(rows: list[dict], kind: str, department: str, period: str, *, week_s
         total = sum(r[1] for r in table)
         metrics = [_metric('服务量', total, '次'), _metric('有记录月份', len(table), '月')]
         headline = f'本期共记录服务 {total} 次，覆盖 {len(table)} 个月。'
-        peak = max(table, key=lambda r: r[1])
-        insight = f'有记录的月份中，{peak[0]} 服务量最高，为 {peak[1]} 次。'
+        peak = max(row[1] for row in table)
+        leaders = [row[0] for row in table if row[1] == peak]
+        if len(table) == 1:
+            insight = f'本期合计来自 {count} 条办理量记录。单期汇总无法判断期内的业务高峰。'
+        elif len(leaders) == len(table):
+            insight = f'有记录的各期办理量相同，均为 {peak} 次。'
+        elif len(leaders) > 1:
+            insight = f'有记录的月份中，{len(leaders)} 期并列最高，均为 {peak} 次。'
+        else:
+            insight = f'有记录的月份中，{leaders[0]} 服务量最高，为 {peak} 次。'
         note = '按记录日期逐月累加服务量，仅列有记录的月份，保留明确填报的零值。'
     if week_start and kind != 'projects':
         headers[0] = '日期'

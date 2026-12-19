@@ -2,6 +2,7 @@
 
 import re
 from decimal import Decimal
+from itertools import pairwise
 
 from .report import citation_conflicts, contradictions
 
@@ -159,9 +160,277 @@ def _deductions(text, support):
             yield '未获批不能证明尚未送审，请只描述原文明确的状态'
 
 
+def period_series(facts):
+    """Keep counts, gaps and ratios distinct. Rows are already in chronological order."""
+    series = {}
+    for key in ('attendance', 'surveys'):
+        fact = facts.get(key, {})
+        if _numbers(key, fact) or len(fact.get('table', [])) < 2:
+            continue
+        rows = fact['table']
+        labels = (
+            ('应到人日', '实到人日', '考勤差额', '出勤率')
+            if key == 'attendance'
+            else ('有效问卷数', '满意份数', '低分份数', '满意度')
+        )
+        for label, column in zip(labels, (1, 2, 'gap', 'rate'), strict=True):
+            series[label] = {
+                r[0]: (
+                    r[1] - r[2]
+                    if column == 'gap'
+                    else Decimal(r[2]) / Decimal(r[1])
+                    if column == 'rate'
+                    else r[column]
+                )
+                for r in rows
+            }
+    return series
+
+
+def period_extremes(facts):
+    result = {}
+    for name, series in period_series(facts).items():
+        least, most = min(series.values()), max(series.values())
+        if least == most:
+            result[name] = {'各期相同': True}
+        else:
+            result[name] = {
+                '最低': [k for k, v in series.items() if v == least],
+                '最高': [k for k, v in series.items() if v == most],
+            }
+    return result
+
+
+def period_facts(facts):
+    """Expose every approved period value so reviewers can check month-level claims."""
+    result = {}
+    for key in ('attendance', 'surveys'):
+        rows = facts.get(key, {}).get('table', [])
+        if not rows:
+            continue
+        if key == 'attendance':
+            result[key] = [
+                {
+                    'period': row[0],
+                    'expected': row[1],
+                    'attended': row[2],
+                    'gap': row[1] - row[2],
+                    'rate': row[3],
+                }
+                for row in rows
+            ]
+        else:
+            result[key] = [
+                {
+                    'period': row[0],
+                    'valid': row[1],
+                    'satisfied': row[2],
+                    'low': row[1] - row[2],
+                    'rate': row[3],
+                }
+                for row in rows
+            ]
+    return result
+
+
+_CN_DIGITS = {
+    '零': 0,
+    '〇': 0,
+    '一': 1,
+    '二': 2,
+    '两': 2,
+    '三': 3,
+    '四': 4,
+    '五': 5,
+    '六': 6,
+    '七': 7,
+    '八': 8,
+    '九': 9,
+}
+
+
+def _number_value(value):
+    if value.isdigit():
+        return int(value)
+    if value == '十':
+        return 10
+    if '十' in value:
+        left, right = value.split('十', 1)
+        tens = _CN_DIGITS.get(left, 1) if left else 1
+        ones = _CN_DIGITS.get(right, 0) if right else 0
+        return tens * 10 + ones
+    return _CN_DIGITS.get(value)
+
+
+def _period_value_conflicts(text, facts):
+    """Check explicit month values, including Chinese and Arabic numerals."""
+    period_token = r'(?:20\d{2}[-年]\d{1,2}|[一二三四五六七八九十]{1,3}月)'
+    value = r'(\d+(?:\.\d+)?|[零〇一二两三四五六七八九十]+)'
+    results = []
+    for sentence in re.split(r'[。！？；\n]', text.replace('**', '')):
+        periods = re.findall(period_token, sentence)
+        if len(periods) != 1:
+            continue
+        token = periods[0]
+        for key in ('attendance', 'surveys'):
+            rows = facts.get(key, {}).get('table', [])
+            row = next((r for r in rows if r[0] == token or r[0].endswith('-' + token[:-1].zfill(2))), None)
+            if row is None and token.endswith('月'):
+                month = _number_value(token[:-1])
+                row = next((r for r in rows if r[0].endswith(f'-{month:02d}')), None)
+            if row is None:
+                continue
+            if key == 'surveys':
+                checks = [
+                    (
+                        r'(?:低于满意标准的)?(?:有效评分|低分(?:问卷|评分)?)(?:有|为|是)?\s*'
+                        + value
+                        + r'\s*份',
+                        row[1] - row[2],
+                        '低分份数',
+                    ),
+                    (r'满意(?:份数|问卷)?(?:有|为|是)?\s*' + value + r'\s*份', row[2], '满意份数'),
+                    (r'(?<!低于满意标准的)有效(?:问卷|评分)(?:有|为|是)?\s*' + value + r'\s*份', row[1], '有效问卷数'),
+                    (r'满意度(?:为|是)?\s*(?:百分之)?' + value + r'(?:\s*%)?', row[3], '满意度'),
+                ]
+            else:
+                checks = [
+                    (
+                        r'(?:应到与实到)?(?:相差|差额(?:为)?)[：:]?\s*' + value + r'\s*人日',
+                        row[1] - row[2],
+                        '考勤差额',
+                    ),
+                    (r'出勤率(?:为|是)?\s*' + value + r'\s*%', row[3], '出勤率'),
+                    (r'应到(?:为|是)?\s*' + value + r'\s*人日', row[1], '应到人日'),
+                    (r'实到(?:为|是)?\s*' + value + r'\s*人日', row[2], '实到人日'),
+                ]
+            for pattern, expected, label in checks:
+                match = re.search(pattern, sentence)
+                if not match:
+                    continue
+                actual = _number_value(match.group(1))
+                if actual is None:
+                    continue
+                equal = abs(actual - expected) < 0.005 if isinstance(expected, float) else actual == expected
+                if not equal:
+                    results.append(f'{token}{label}写为 {actual}，核定值为 {expected}')
+    return results
+
+
+_PERIOD = re.compile(
+    r'首月|首期|第一个月|中间月份|中间月|期中月份|末月|末期|最后一个月|(?:十[一二]?|[一二三四五六七八九])月'
+)
+_RANK = re.compile(
+    r'(?P<name>应到与实到(?:之间)?(?:的)?(?:差额|之差)|应到与实到相差人日|考勤差额|人日差额|出勤缺口|缺勤人日|'
+    r'应到人日|实到人日|出勤率|满意度|(?:满意|低分)(?:评价|问卷|评分)?(?:的)?(?:份数|数量)|有效问卷(?:的)?(?:份数|数量|数))'
+    r'(?:为|是|在|达|分期|本期|各期|相对|全季|本季|季度|单月|的|最为)*'
+    r'(?P<rank>最少|最多|最低|最高|少于|多于|高于|低于)'
+)
+
+
+def _period_index(period, keys):
+    if period in ('末月', '末期', '最后一个月'):
+        return -1
+    if period in ('首月', '首期', '第一个月'):
+        return 0
+    if period in ('中间月份', '中间月', '期中月份'):
+        return 1 if len(keys) == 3 else None
+    months = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二']
+    if period[:-1] in months:
+        suffix = f'-{months.index(period[:-1]) + 1:02d}'
+        matches = [i for i, k in enumerate(keys) if re.fullmatch(r'\d{4}-\d{2}', k) and k.endswith(suffix)]
+        if len(matches) == 1:
+            return matches[0]
+    return None
+
+
+def _metric_name(subject):
+    if subject in ('满意度', '出勤率', '应到人日', '实到人日'):
+        return subject
+    for prefix, label in [('有效', '有效问卷数'), ('低分', '低分份数'), ('满意', '满意份数')]:
+        if subject.startswith(prefix):
+            return label
+    return '考勤差额'
+
+
+def rank_conflicts(text, series):
+    # Check explicit periods only. Never infer an omitted subject across sentences.
+    for sentence in re.split(r'[。！？；\n]', text.replace('**', '')):
+        if re.search('不能|未必|并非|不代表|没有|无法|可能|是否|若|假设|建议|预计|同比|去年|目标', sentence):
+            continue
+        if (
+            '考勤差额' in series
+            and min(series['考勤差额'].values()) > 0
+            and re.search(
+                r'应到(?:人日)?[与和、]实到(?:人日)?(?:在多数月份|在部分月份|各期|均|基本|完全|保持|都)*(?:一致|相同|相等)',
+                sentence,
+            )
+        ):
+            yield '各期实到均少于应到，请勿将不同月份出勤率相同误写成应到与实到相同。'
+        for match in _RANK.finditer(sentence):
+            label = _metric_name(match['name'])
+            if label not in series:
+                continue
+            values = list(series[label].values())
+            periods = _PERIOD.findall(sentence[: match.start()])
+            index = _period_index(periods[-1], series[label]) if periods else None
+            if index is None:
+                continue
+            rank = match['rank']
+            if rank.startswith('最'):
+                reference = min(values) if rank in ('最少', '最低') else max(values)
+                conflict = values[index] != reference
+            else:
+                targets = _PERIOD.findall(re.split('[，,]', sentence[match.end() :])[0])
+                other = [_period_index(p, series[label]) for p in targets]
+                conflict = any(
+                    (values[index] >= values[i] if rank in ('少于', '低于') else values[index] <= values[i])
+                    for i in other
+                    if i is not None
+                )
+            if conflict:
+                yield f'{label}的分期比较与明细表矛盾，请按该指标的实际高低核对，不能用另一项指标代替。'
+
+
+_TREND = re.compile(
+    r'(?P<name>满意度|(?:满意|低分)(?:评价|问卷|评分)?(?:的)?(?:份数|数量)|有效问卷(?:的)?(?:份数|数量|数))'
+    r'(?:较(?:前期|上期|上月|之前)|有所|明显|逐月|持续|略有|出现|在末期|反而|却|也|呈现|为)*'
+    r'(?P<verb>减少|下降|下滑|回落|降低|变少|增加|上升|增长|提高|增多|回升)'
+)
+
+
+def trend_conflicts(text, directions):
+    if not directions:
+        return
+    for clause in re.split(r'[，。！？；\n]', text.replace('**', '')):
+        if re.search(
+            '未必|不能|不代表|不等于|不意味着|并非|并未|没有|无法|可能|是否|若|假设|建议|预计|同比|去年|目标|环比上季',
+            clause,
+        ):
+            continue
+        for match in _TREND.finditer(clause):
+            subject = match['name']
+            label = (
+                '满意度'
+                if subject == '满意度'
+                else '有效问卷数'
+                if subject.startswith('有效')
+                else '低分份数'
+                if subject.startswith('低分')
+                else '满意份数'
+            )
+            change = -1 if match['verb'] in ('减少', '下降', '下滑', '回落', '降低', '变少') else 1
+            if label in directions and change not in directions[label]:
+                yield f'{label}的变化与分期表不符，请分别核对满意份数、有效问卷数和满意度。'
+
+
 def examine(blocks, facts, excerpts, sections=None, joint=None):
     result = {k: [] for k in LABELS}
     counts = _counts(facts)
+    series = period_series(facts)
+    directions = {
+        label: {(v > u) - (v < u) for u, v in pairwise(values.values())} for label, values in series.items()
+    }
     if sections is not None and [(b['key'], b.get('cites', [])) for b in blocks] != [
         (s['key'], s.get('cites', [])) for s in sections
     ]:
@@ -182,6 +451,9 @@ def examine(blocks, facts, excerpts, sections=None, joint=None):
         if key == 'joint' and joint is not None and any(j['text'] not in text for j in joint):
             result['numbers'].append(prefix + '缺少已确认的联合测算')
         result['numbers'].extend(prefix + x for x in contradictions(text, counts, excerpts=support))
+        result['numbers'].extend(prefix + x for x in trend_conflicts(text, directions))
+        result['numbers'].extend(prefix + x for x in rank_conflicts(text, series))
+        result['numbers'].extend(prefix + x for x in _period_value_conflicts(text, facts))
         result['citations'].extend(prefix + x for x in citation_conflicts(text, support))
         result['logic'].extend(prefix + x for x in _deductions(text, support))
         if re.search('再接再厉|踔厉奋发|砥砺前行|持续赋能|全面发力|提质增效', text):

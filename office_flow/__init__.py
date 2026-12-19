@@ -4,12 +4,17 @@ import json
 import re
 from pathlib import Path
 
-from .gateway import Gateway, HandoffError
+from .gateway import Gateway, HandoffError, rejection_reason
+from .gateway import decision as validate_decision
 from .metrics import course_rows
 
 
 class ReportError(HandoffError):
     """A fixed, user-facing workflow failure, without upstream exception text."""
+
+
+class ExportError(ReportError):
+    """The accepted report can be exported again without consulting a model."""
 
 
 REVIEW_INSTRUCTION = (
@@ -34,6 +39,21 @@ def review_reference(scenario, metrics, baseline):
         'definitions': rules + '本次是内部模拟汇报，必须保留核定底稿的数据来源和模拟接口名称。',
         'verified_report': baseline,
     }
+
+
+def course_reference(scenario, metrics, baseline):
+    """Do not present an example action plan as source evidence to either reviewer.
+
+    Keep review_reference unchanged for the archived standalone prompt comparisons.
+    """
+    reference = review_reference(scenario, metrics, baseline)
+    before, after = baseline.split('## 下一步计划\n\n', 1)
+    reference['verified_report'] = before + '## 数据来源\n\n' + after.split('## 数据来源\n\n', 1)[1]
+    reference['definitions'] += (
+        '底稿仅列必须保留的事实。候选稿另须有下一步计划，允许新增与本部门资料相关的建议、拟负责岗位与待办，不要求已有执行记录。'
+        '允许标题下增加与事实相符的摘要。若将建议写成既成事实、引入无关事项或伪造统计则退回。'
+    )
+    return reference
 
 
 def _compose_verified(baseline, raw):
@@ -104,12 +124,12 @@ def _write_sections(gw, attempt, notes, baseline):
     return _compose_verified(baseline, result)
 
 
-def run_task(task_id: str, scenario: str, prompt: str, output_dir: Path, emit, *, progress=None) -> str:
+def run_task(task_id: str, scenario: str, prompt: str, output_dir: Path, emit, *, progress=None, gateway=None) -> str:
     from office_tools import check, collect, export_pdf, render
     from office_tools.data import CoverageError
 
     progress = progress or (lambda agent, message, **_: emit(agent, message))
-    gw = Gateway(task_id, emit, progress=progress)
+    gw = gateway or Gateway(task_id, emit, progress=progress)
     tech = scenario == 'tech'
     sections = '项目进度、人员考勤、成果统计' if tech else '行政服务满意度、服务办理情况'
     progress('manager', '正在解析部门、季度和输出要求', kind='parsing')
@@ -148,7 +168,7 @@ def run_task(task_id: str, scenario: str, prompt: str, output_dir: Path, emit, *
     )
     progress('data', summary[:200], kind='metric', metric=focus, value=f'{rate:g}%')
     baseline = render(scenario, data)
-    reference = review_reference(scenario, metrics, baseline)
+    reference = course_reference(scenario, metrics, baseline)
     protected = gw.local_model is True or gw.business is True
     notes = (
         {'request': prompt, 'outline': outline, 'verified_report': _writing_basis(data)}
@@ -202,13 +222,13 @@ def run_task(task_id: str, scenario: str, prompt: str, output_dir: Path, emit, *
                 'reference': reference,
                 'issues': issues,
             },
-            lambda text: text.strip() == 'PASS' or text.startswith('REJECT'),
+            validate_decision('PASS'),
         )
         audit.append({'review': verdict, 'checks': issues})
         if verdict == 'PASS' and not issues:
             progress('checker', '数据、章节和格式复核通过', kind='approved', round=attempt + 1)
             break
-        reason = '；'.join(issues) if issues else verdict.removeprefix('REJECT').lstrip(' ：，:')
+        reason = '；'.join(issues) if issues else rejection_reason(verdict)
         if issues:
             reported = re.search(rf'{focus}(?:为)?\s*(\d{{1,3}}(?:\.\d{{1,4}})?)%', draft)
             if reported and float(reported[1]) != rate:
@@ -226,7 +246,7 @@ def run_task(task_id: str, scenario: str, prompt: str, output_dir: Path, emit, *
         'manager',
         '验收审核结论',
         '对照原始需求、候选稿 draft、拟导出格式与审核结论。reference 是核定底稿和口径，下一步计划允许改写。'
-        '独立判断数字、总结和需求是否符合。符合要求仅返回 ACCEPT，否则返回 REJECT 和原因。',
+        '独立判断数字、总结和需求是否符合。符合要求仅返回 ACCEPT，否则返回 REJECT 加空格、具体章节、问题和修正要求。',
         {
             'request': prompt,
             'draft': draft,
@@ -235,10 +255,12 @@ def run_task(task_id: str, scenario: str, prompt: str, output_dir: Path, emit, *
             'reference': reference,
             'formats': ['Markdown', 'PDF'] if tech else ['Markdown'],
         },
-        lambda text: text.strip() == 'ACCEPT' or text.startswith('REJECT'),
+        validate_decision('ACCEPT'),
     )
     if decision != 'ACCEPT':
-        emit('manager', '验收退回 · ' + decision[6:306])
+        progress(
+            'manager', '验收退回 · ' + rejection_reason(decision)[:400], kind='rejected', round=attempt + 1
+        )
         raise ReportError('定稿未满足汇报要求。请查看验收意见，调整要求后重试。')
     try:
         if tech:
@@ -246,9 +268,9 @@ def run_task(task_id: str, scenario: str, prompt: str, output_dir: Path, emit, *
         (output_dir / 'report.md').write_text(draft, encoding='utf8', newline='\n')
         (output_dir / 'audit.json').write_text(json.dumps(audit, ensure_ascii=False), encoding='utf8')
     except FileNotFoundError:
-        raise ReportError('导出所需的文件或字体缺失。请检查输出目录和中文字体设置。') from None
+        raise ExportError('导出所需的文件或字体缺失。请检查输出目录和中文字体设置。') from None
     except OSError:
-        raise ReportError('文件写入失败。请检查输出目录的权限与剩余空间。') from None
+        raise ExportError('文件写入失败。请检查输出目录的权限与剩余空间。') from None
     progress(
         'manager',
         '已导出 Markdown 和 PDF' if tech else '已导出 Markdown',

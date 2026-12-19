@@ -44,7 +44,7 @@ class Scope(ws.Scope):
 
 class Start(Scope):
     preferences_version: int | None = Field(default=None, strict=True, ge=1)
-    engine: Literal['local', 'ai']
+    engine: Literal['local', 'ai', 'ollama']
     consent: bool = Field(strict=True)
     fingerprint: str = Field(pattern=r'^[0-9a-f]{64}$')
     request_id: str = Field(pattern=r'^[a-zA-Z0-9_-]{12,64}$')
@@ -94,6 +94,7 @@ def prepare(db, scope):
                 'metrics',
                 'note',
                 'comparison',
+                'period_change',
             )
             if k in e
         }
@@ -150,6 +151,17 @@ def authorize(engine, consent):
 def router(store, wake):
     api = APIRouter(prefix='/api/author')
 
+    @api.get('/local-model')
+    def local_model():
+        from office_flow.gateway import HandoffError
+        from office_flow.ollama import MODEL, installed
+
+        try:
+            installed()
+        except HandoffError:
+            return {'available':False, 'provider':'ollama', 'model':MODEL}
+        return {'available':True, 'provider':'ollama','model':MODEL}
+
     @api.post('/resolve')
     def match(data: Prompt):
         with store.connection() as db:
@@ -182,7 +194,7 @@ def router(store, wake):
             evidence, snapshot, fingerprint = prepare(db, data)
             ws.require(data.fingerprint == fingerprint, '资料或需求发生变化，请重新预览。', 409)
             if data.preferences_version is not None:
-                ws.require(data.engine == 'ai' and data.consent, '只有确认的五角色建报可使用个人偏好。')
+                ws.require(data.engine in ('ai', 'ollama') and data.consent, '只有已确认的模型建报可使用个人偏好。')
                 prefs = writing.preferences(db)
                 ws.require(prefs.version == data.preferences_version, '写作偏好已经更新，请重新确认。', 409)
                 snapshot['brief']['writing_preferences'] = writing.phrases(prefs)
@@ -251,7 +263,7 @@ def router(store, wake):
                 except ValueError as exc:
                     ws.require(False, str(exc))
                 stage = 'data'
-            if row['engine'] == 'ai' and stage not in {'planner', 'publish'}:
+            if row['engine'] in ('ai', 'ollama') and stage not in {'planner', 'publish'}:
                 used = author.cited_keys(json.loads(outline)['sections'])
                 ws.require(
                     not used or data.share_quotes,
@@ -305,7 +317,7 @@ def router(store, wake):
             row = run_row(db, tid)
             ws.require(not data.consent and not data.share_quotes, '本地起草无需模型授权。')
             ws.require(
-                row['engine'] == 'ai'
+                row['engine'] in ('ai', 'ollama')
                 and row['status'] == 'failed'
                 and row['stage'] != 'publish'
                 and row['revision'] == data.revision,
@@ -368,7 +380,7 @@ def execute(store, tid, emit):
             return
         emit(
             stage,
-            author.STAGES[stage] + ' · ' + ('本地规则' if row['engine'] == 'local' else 'OpenClaw'),
+            author.STAGES[stage] + ' · ' + {'local':'本地规则','ollama':'本机 Ollama','ai':'OpenClaw'}[row['engine']],
             kind='started',
         )
         started = perf_counter()

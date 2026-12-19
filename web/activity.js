@@ -13,7 +13,10 @@ const diagnostics = {
   mismatch: '核算结果不一致，审核回复未通过校验',
   priority: '资料优先顺序中有无效来源',
   schema: '回复格式未通过', envelope: '回复格式未通过', result_type: '回复格式未通过',
-  verdict: '审核回复格式未通过', decision: '审核回复格式未通过',
+  verdict: '审核回复格式未通过', decision: '审核回复格式未通过', reason: '退回未给出具体理由',
+  selection: '改写超出选文范围', checkpoint: '保存的步骤与当前任务不一致',
+  comparison: '补充文字重复或越界比较统计结果',
+  ollama: '本机模型不可用', context: '超出本机处理范围',
 };
 
 // No message, title, prompt or model output is used as display text. A valid
@@ -37,6 +40,8 @@ function describe(event, scenario, round) {
     approved: `第 ${draft} 稿审核通过`, rejected: `第 ${draft} 稿${role === 'manager' ? '验收' : '审核'}退回`,
     exported: scenario === 'tech' ? '已导出 Markdown 和 PDF' : '已导出 Markdown',
     native_reply: '转发格式异常，已核对本次接收方原始回复',
+    local_generation: `本机模型已返回答复，正在核验${attempt}`,
+    reused: '沿用原任务已验证的步骤，本步未再次调用模型',
     recorded: '已记录本阶段活动',
   };
   let message = labels[d.kind] || labels.recorded;
@@ -90,6 +95,7 @@ export function watchActivity(id, update, connection) {
       if (event.seq !== events.length + 1) throw Error('活动序号不连续');
       const entry = describe(event, packet.scenario, round);
       if (packet.engine === 'local') entry.name = '本地规则';
+      if (packet.engine === 'ollama') entry.name = '本机 Qwen';
       events.push(entry);
       if (event.details.kind === 'rejected') round = (event.details.round ?? round) + 1;
     }

@@ -405,7 +405,7 @@ async function checkInference() {
 }
 $('check-inference').onclick = checkInference;
 $('cancel-submit').onclick = () => $('quick-confirm').close();
-async function confirmRun(text, key, retry = false) {
+async function confirmRun(text, key, retry = false, resume = null) {
   const dialog = $('quick-confirm');
   if (sending || dialog.open) return;
   $('confirm-prompt').textContent = text;
@@ -413,6 +413,8 @@ async function confirmRun(text, key, retry = false) {
   $('confirm-scope').textContent = `${title(scenes[key])}。五个角色将使用上述需求、${sources}的模拟资料和统计结果、报告草稿及审核意见。`;
   $('confirm-inference').textContent = '正在核对当前模型服务…';
   const button = $('confirm-submit');
+  if (resume) $('confirm-scope').textContent += ` 将另建任务，复用原任务已核验的 ${resume.saved_steps} 个步骤，后续调用可能计费。`;
+  button.textContent = resume ? '确认范围和费用并继续' : '确认范围和费用并生成';
   button.disabled = true;
   dialog.showModal();
   const description = await checkInference();
@@ -422,10 +424,10 @@ async function confirmRun(text, key, retry = false) {
   button.onclick = () => {
     if (!dialog.open) return;
     dialog.close();
-    submit(text, key, retry);
+    submit(text, key, retry, resume);
   };
 }
-async function submit(text, key, retry = false) {
+async function submit(text, key, retry = false, resume = null) {
   if (sending) return;
   const target = retry ? 'notice' : 'form-error';
   const existing = pendingTasks().find((t) => t.prompt === text);
@@ -439,11 +441,15 @@ async function submit(text, key, retry = false) {
   $('submit').firstElementChild.textContent = '正在提交…';
   message(target);
   try {
-    const job = await request('', {
+    const job = await request(resume ? `/${encodeURIComponent(resume.id)}/resume` : '', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: text }),
+      body: JSON.stringify(resume ? { consent: true } : { prompt: text }),
     });
+    if (resume) {
+      resume.continued_as = job.id;
+      delete resume.saved_steps;
+    }
     records.set(job.id, job);
     if (!retry && drafts[key].trim() === text) {
       drafts[key] = scenes[key].prompt;
@@ -453,7 +459,7 @@ async function submit(text, key, retry = false) {
     if (current === revision) navigate(job.id);
   } catch (error) {
     if (current !== revision) return;
-    if (error.status === 422) {
+    if ([404, 409, 422].includes(error.status)) {
       message(target, error.message);
       if (!retry) {
         $('advanced').open = true;
@@ -486,6 +492,12 @@ $('compose').onsubmit = (e) => {
     return;
   }
   confirmRun(text, scene);
+};
+$('continue-task').onclick = () => {
+  const t = records.get(selected);
+  if (t?.status !== 'failed') return;
+  if (t.continued_as) navigate(t.continued_as);
+  else if (t.saved_steps) confirmRun(t.prompt, t.scenario, true, t);
 };
 $('retry').onclick = () => {
   const t = records.get(selected);

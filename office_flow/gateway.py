@@ -17,6 +17,8 @@ ROLES = ('manager', 'planner', 'data', 'writer', 'checker')
 # Only these diagnostics cross the model boundary. Never echo a rejected reply or a challenge.
 DIAGNOSTICS = {
     'gateway': '请确认网关和模型服务可用，稍后再试。',
+    'ollama': '未取得本机 Qwen 的有效回复。请检查 127.0.0.1:11434 上的 Ollama 和已安装的 qwen3.5:4b。未切换在线服务。',
+    'context': '本次内容超过本机模型可处理的范围。请精简大纲或摘录后重新规划。',
     'tool': '未取得本步原生业务工具的核算记录，请调用指定工具后再回答。',
     'mismatch': '独立核算发现比例不一致，审核不得放行，请退回修正。',
     'timeout': '协作请求超时。请检查服务负载，稍后重试。',
@@ -30,10 +32,14 @@ DIAGNOSTICS = {
     'verdict': '审核格式不符。result 必须是对象，passed 为布尔值，reason 为一至二百四十字的单行说明。',
     'numbers': '本步回复含额外数字。请按本步要求作答，不复述数值。',
     'paragraphs': '正文含额外数字或格式。请删除年份、序号、数值、标题、代码和链接。',
+    'comparison': '统计表及分期比较由程序生成。每节仅补充具体核对动作或证据局限，删除自行概括的高低与趋势。',
     'sections': '章节未对齐。请逐项使用已确认的章节键，每节只写一次。',
     'scope': '需求拆解与已选范围不符。请核对部门和报告期间。',
     'validation': '回复未通过本步骤的内容校验。请核对输入依据和指定的返回格式。',
     'decision': '审核决定格式不符。仅返回指定的判定词，退回时写明原因。',
+    'reason': '退回缺少具体依据。请保留退回结论，说明哪段内容有何问题及如何修正。',
+    'selection': '选区改写不能增添选文和指令中没有的统计值、日期或记录数量。请只改写所选原文。',
+    'checkpoint': '已保存的步骤与当前资料、模型或流程不一致。已停止续办，请核对后重新发起。',
     'rejected': '审核人退回了纠错样本。',
 }
 
@@ -46,6 +52,46 @@ class HandoffError(RuntimeError):
     @property
     def explanation(self):
         return DIAGNOSTICS[self.category]
+
+
+def rejection_reason(reason):
+    """Require more than punctuation, a repeated decision token or a placeholder."""
+    reason = re.sub(r'^REJECT(?=$|[\s:：，,。;；.!！-])', '', reason.strip()).lstrip(' ：，,;；-\n\t:')
+    words = re.sub(r'[\W_]+', '', reason).casefold()
+    if len(words) < 3 or words in {
+        'reject',
+        'pass',
+        'accept',
+        'null',
+        'none',
+        'n/a',
+        '无理由',
+        '未通过',
+        '不通过',
+        '需修改',
+        '请修改',
+        '需要修改',
+        '请重写',
+        '不符合要求',
+        '具体原因',
+        '原因',
+        '请重新核对',
+        '请重新生成',
+    }:
+        raise HandoffError(category='reason')
+    return reason
+
+
+def decision(approval):
+    def validate(text):
+        if text == approval:
+            return True
+        if not re.match(r'^REJECT(?=$|[\s:：，,。;；.!！-])', text):
+            raise HandoffError(category='decision')
+        rejection_reason(text)
+        return True
+
+    return validate
 
 
 def _unique(pairs):
@@ -170,6 +216,8 @@ class Gateway:
                 '如果 status 为 mismatch 必须退回，更正值应取工具返回的 percent。' + instruction
             )
         feedback = ''
+        need_reason = False
+        writing = self.business and target == 'writer' and structured == 'object' and 'approved' in payload
         shape = 'result 是字符串，按下面指定格式作答。'
         if structured:
             shape = 'result 直接放 JSON 对象，不转义为字符串。'
@@ -190,7 +238,9 @@ class Gateway:
             packet = {'receipt': proof, 'task': self.task, 'data': payload}
             incoming = f'agent:{target}:office-{step}'
             handoff = {'target': target, 'step': self.seq, 'attempt': attempt + 1, 'title': title}
-            if self.compact_relay:
+            if self.compact_relay or writing:
+                # Long writing assignments belong in the recipient's file. The sender
+                # only needs to relay the answer, without rewriting the instructions.
                 # Keep the receiver's instructions out of the sender's prompt. Only the
                 # receiver can read its inbox. User-supplied material remains under data.
                 packet['instruction'] = (
@@ -285,6 +335,13 @@ class Gateway:
                     )
                     if not rejected:
                         raise HandoffError(category='mismatch')
+                if need_reason:
+                    # A retry may clarify an unexplained rejection, never convert it to approval.
+                    if structured == 'verdict':
+                        if json.loads(result).get('passed') is not False:
+                            raise HandoffError(category='reason')
+                    elif not result.startswith('REJECT'):
+                        raise HandoffError(category='reason')
                 if not validate(result):
                     raise HandoffError(category='validation')
                 self.progress(
@@ -300,6 +357,9 @@ class Gateway:
                 return result.strip()
             except (HandoffError, ValueError) as exc:
                 category = exc.category if isinstance(exc, HandoffError) else 'validation'
+                need_reason |= category == 'reason'
+                if need_reason and attempt:
+                    category = 'reason'
                 explanation = DIAGNOSTICS[category]
                 self.progress(sender, explanation, kind='unconfirmed', category=category, **handoff)
                 if attempt:

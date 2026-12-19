@@ -231,6 +231,8 @@ def analysis(db, scope):
                 unit = '个百分点' if a['unit'] == '%' else a['unit']
                 change = ('增加' if delta > 0 else '减少') + f' {abs(delta):g} {unit}' if delta else '持平'
                 stats['comparison'] = f"对照{period_name(prev)}的已录入数据，{a['label']}由 {b['value']}{b['unit']} 变为 {a['value']}{a['unit']}，{change}。"
+                if kind == 'services':
+                    stats['period_change'] = change
         result[kind] = dict(stats, id=sid, name=source['name'], kind=kind, total=len(rows), sample=sid.startswith('sample-'))
     return result
 

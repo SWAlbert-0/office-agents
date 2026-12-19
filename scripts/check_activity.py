@@ -13,7 +13,7 @@ from office_tools import collect, export_pdf, render
 def check():
     course_calls, author_calls, editor_calls = [], [], []
 
-    def course(tid, scenario, prompt, directory, emit, *, progress):
+    def course(tid, scenario, prompt, directory, emit, *, progress, gateway=None):
         course_calls.append(scenario)
         data = collect(scenario)
         tech = scenario == 'tech'

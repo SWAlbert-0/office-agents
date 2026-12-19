@@ -219,6 +219,11 @@ def privacy(row, blocked):
                 assert all((q in text) == (agent != 'planner') for q in QUOTES)
             if row['case'] in ('section', 'selection'):
                 assert not any(k in text for k in ('"table"', '"digest"', '"provenance"', '"exhibits"'))
+            if row['case'] == 'selection':
+                assert not payload.get('facts')
+                assert set(payload['brief']) == {'scope', 'original', 'instruction'}
+                assert payload['brief']['original'] == '请核对台账。'
+                assert not any(k in text for k in ('"metrics"', '"headline"', '"comparison"', '"insight"'))
             count += 1
     assert count >= 5
     row['checked_inboxes'] = count

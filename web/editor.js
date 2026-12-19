@@ -373,6 +373,14 @@ function comparison(before, after) {
 function jobPanel() {
   if (job.unavailable)
     return h`<p class="warning">${job.unavailable} 查询失败不会重发改写请求。</p>${btn('poll', '重新查询', 'clock', '', job.id)}${btn('dismiss', '返回')}`;
+  if (job.status === 'failed') {
+    const resume = job.continued_as
+      ? btn('viewContinuation', '查看后续任务', 'clock')
+      : job.saved_steps && owner() && !locked() && !changed && job.base === doc.version
+        ? btn('resumeAssist', `继续改写 · 复用 ${job.saved_steps} 个步骤`, 'spark', 'primary')
+        : '';
+    return h`${heading(job.selection ? '选区改写' : '分节改写', badge(job.status))}<p class="warning">${job.error}</p>${job.rejection ? h`<p>${job.rejection}</p>` : ''}${resume}${btn('dismiss', '返回编辑')}`;
+  }
   const diff = comparison(job.before, job.markdown);
   return h`${heading(job.selection ? '选区改写' : '分节改写', badge(job.status))}${job.status === 'completed' ? h`<div class="row rewrite-context"><small>原文 · v${job.base} · ${job.heading}</small>${job.selection && applicable() ? btn('locateTarget', '定位选区', 'link', 'bare') : ''}</div><p class="passage">${inContext(job.baseText, job.selection, diff.before)}</p><small>建议内容</small><p class="passage proposal">${inContext(job.baseText, job.selection, diff.after)}</p>${applicable() ? btn('adopt', '采用到草稿', 'ok', 'primary') : h`<p class="warning">文档已定稿或内容有变化，该建议仅供对照。</p>`}${btn('dismiss', '保留原文')}` : job.error ? h`<p class="warning">${job.error}</p>${btn('dismiss', '返回编辑')}` : h`<small>可离开页面，稍后从智能体协作查看结果。</small>`}`;
 }
@@ -627,21 +635,27 @@ async function version(id) {
         save('draft', old).catch(problem);
     };
 }
-async function confirmAI() {
+async function confirmAI(resume = null) {
+  if (resume !== job || !job?.saved_steps) resume = null;
   const original = doc;
   const backend = await api('inference');
   if (doc !== original) return;
   if (changed) throw Error('请先保存当前版本，然后查看发送内容。');
-  const b = current();
-  const instruction = b.instruction?.trim();
-  if (!instruction) throw Error('请填写改写要求。');
-  if (target && (target.stale || target.key !== b.key)) throw Error('原文有改动，请重新选中文字。');
-  const range = target?.selection;
+  if (resume && (job !== resume || doc.version !== resume.base || locked() || !owner()))
+    throw Error('报告或任务已变化，请重新核对要改写的内容。');
+  const b = resume ? doc.blocks.find((item) => item.key === resume.section) : current();
+  const instruction = resume ? resume.prompt : b.instruction?.trim();
+  if (!instruction || !b) throw Error('请填写改写要求。');
+  if (!resume && target && (target.stale || target.key !== b.key)) throw Error('原文有改动，请重新选中文字。');
+  const range = resume ? resume.selection : target?.selection;
   if (range) spliceQuote(b.text, range, range.quote);
-  pending = { version: doc.version, key: b.key, instruction, selection: range, consent: true };
+  pending = { version: doc.version, key: b.key, instruction, selection: range, consent: true, resume: resume?.id };
+  const scope = range
+    ? h`<p>只发送选中文字、改写要求和资料类型。不会发送全文、统计摘要、其他段落或批注。若需加入报告中的统计数据，请切换至分节改写。</p>`
+    : h`<details><summary>可供核对的统计摘要和口径</summary>${Object.values(doc.evidence).map((e) => h`<p>${e.headline}${e.insight}${e.comparison || ''}</p><small>${e.metrics.map((m) => m.label + ' ' + m.value + m.unit).join(' · ')}<br>${e.note}</small>`)}</details>`;
   dialog(
     range ? '确认提交选区改写' : '确认提交分节改写',
-    h`<p>通过 OpenClaw 发送给配置的模型服务。${backend.label}。${backend.available && backend.provider === 'ollama' ? '本机推理。' : '调用可能计费。'}请检查下列内容中的敏感信息。</p><h3>${doc.title} · v${doc.version}</h3><small>${doc.department} · ${period(doc.period)} · ${b.heading}</small><p class="passage">${range?.quote ?? (b.text || '本节尚无补充正文')}</p><small>${range ? '正文仅发送这段选文。' : '正文包含本节全部补充文字及手写表格。'}不发送批注。</small><strong>改写要求</strong><p>${instruction}</p><details><summary>同时发送的统计摘要和口径</summary>${Object.values(doc.evidence).map((e) => h`<p>${e.headline}${e.insight}${e.comparison || ''}</p><small>${e.metrics.map((m) => m.label + ' ' + m.value + m.unit).join(' · ')}<br>${e.note}</small>`)}</details><label class="consent"><input type="checkbox" id="consent">我确认发送以上内容，不包含原始表格行。</label>${btn('sendAI', '提交改写', 'spark', 'primary')}`,
+    h`<p>通过 OpenClaw 发送给配置的模型服务。${backend.label}。${backend.available && backend.provider === 'ollama' ? '本机推理。' : '调用可能计费。'}请检查下列内容中的敏感信息。</p><h3>${doc.title} · v${doc.version}</h3><small>${doc.department} · ${period(doc.period)} · ${b.heading}</small><p class="passage">${range?.quote ?? (b.text || '本节尚无补充正文')}</p><small>${range ? '正文仅发送这段选文。' : '正文包含本节全部补充文字及手写表格。'}不发送批注。</small><strong>改写要求</strong><p>${instruction}</p>${scope}${resume ? h`<p>将另建任务，沿用 ${resume.saved_steps} 个已核验步骤，后续模型调用可能计费。</p>` : ''}<label class="consent"><input type="checkbox" id="consent">我确认发送以上内容，不包含原始表格行。</label>${btn('sendAI', resume ? '确认继续改写' : '提交改写', 'spark', 'primary')}`,
   );
 }
 async function manageTeam(grant) {
@@ -811,13 +825,20 @@ export const editActions = {
   },
   version,
   ai: beginAssist,
-  confirmAI,
+  confirmAI: () => confirmAI(),
+  resumeAssist: () => confirmAI(job),
+  viewContinuation: () => {
+    if (job?.continued_as) location.hash = `edit/${doc.id}/${job.continued_as}`;
+  },
   sendAI: async () => {
     if (!$('#consent').checked) throw Error('请先确认发送范围。');
     const original = doc;
-    if (!pending || pending.version !== doc.version || pending.key !== active || changed)
+    if (!pending || pending.version !== doc.version || changed || locked() || !owner() ||
+        (pending.resume ? pending.resume !== job?.id : pending.key !== active))
       throw Error('内容已变化，请重新确认发送范围。');
-    const result = await api(url() + '/assist', 'POST', pending);
+    const result = pending.resume
+      ? await api(`tasks/${encodeURIComponent(pending.resume)}/resume`, 'POST', { consent: true })
+      : await api(url() + '/assist', 'POST', pending);
     if (doc !== original) return;
     pending = target = null;
     modal.close();

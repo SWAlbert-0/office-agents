@@ -30,7 +30,7 @@ export async function writingPrefs() {
     }
     await api(path, 'PUT', prefs);
     modal.close();
-    toast(clear ? '个人写作偏好已清除' : '已保存，下次五角色建报时可选用');
+    toast(clear ? '个人写作偏好已清除' : '已保存，下次用本机 Qwen 或五角色协作建报时可选用');
   };
   for (const [action, clear] of [
     ['saveWriting', false],

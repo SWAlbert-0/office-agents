@@ -4,6 +4,7 @@ import re
 import unicodedata
 from decimal import ROUND_HALF_UP, Decimal
 
+from .datasets import lowest_attendance
 from .review import comparative_note
 
 __all__ = ['combine', 'resolve']
@@ -259,8 +260,13 @@ def _peak(services, surveys):
     months = sorted(m for m, row in services.items() if row[1] == peak)
     valid = {m for m, row in surveys.items() if row[1] > 0}
     month = next((m for m in months if m in valid), months[0])
-    rank = '并列最高' if len(months) > 1 else '最高'
-    text = f'在有记录的月份中，{month} 服务量{rank}，共办理 {peak} 次。'
+    if len(services) == 1:
+        text = f'只有 {month} 的办理量记录，合计 {peak} 次。'
+    elif len(months) == len(services):
+        text = f'各月办理量并列，均为 {peak} 次。以 {month} 对照问卷。'
+    else:
+        rank = '并列最高' if len(months) > 1 else '最高'
+        text = f'在有记录的月份中，{month} 服务量{rank}，共办理 {peak} 次。'
     if month not in valid:
         if valid.isdisjoint(services):
             return text + '服务量和有效问卷没有共同月份，无法核对同月满意度。'
@@ -272,11 +278,22 @@ def _attendance_feedback(attendance, surveys):
     shared = sorted(m for m in attendance.keys() & surveys.keys() if attendance[m][1] and surveys[m][1])
     if not shared:
         return '考勤与有效问卷没有可计算出勤率和满意度的共同月份，无法按月对照。'
-    month = min(shared, key=lambda m: attendance[m][2] / attendance[m][1])
-    expected, actual = attendance[month][1:3]
-    scope = f'在 {len(shared)} 个共同月份中，{month} 出勤率最低' if len(shared) > 1 else f'{month} 出勤率'
+    lows = lowest_attendance(attendance[m] for m in shared)
+    month, expected, actual = lows[0][:3]
+    rate = _ratio(100 * actual, expected)
+    if len(lows) > 1:
+        scope = (
+            f'{len(shared)} 个共同月份的出勤率均为 {rate}%。'
+            if len(lows) == len(shared)
+            else f'共同月份中有 {len(lows)} 个月出勤率并列最低，均为 {rate}%。'
+        )
+        lead = scope + f'以 {month} 为例，'
+    elif len(shared) == 1:
+        lead = f'{month} 出勤率为 {rate}%。'
+    else:
+        lead = f'在 {len(shared)} 个共同月份中，{month} 出勤率最低，为 {rate}%。'
     return (
-        f'{scope}，为 {_ratio(100 * actual, expected)}%。'
+        lead
         + _feedback(surveys[month])
         + comparative_note(attendance, surveys, shared)
         + '满意度按满意份数除以有效评分份数计算，空白评分不计入分母。两项记录仅按月份对照，无法推断因果关系。'
@@ -325,6 +342,8 @@ def combine(evidence: dict) -> list[dict]:
             if right == 'attendance':
                 text = _intensity(first, second)
             elif left == 'services':
+                if len({row[1] for row in first.values()}) < 2:
+                    heading = '办理量与同期问卷反馈'
                 text = _peak(first, second)
             else:
                 text = _attendance_feedback(first, second)

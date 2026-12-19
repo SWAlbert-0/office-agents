@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from office_flow import ReportError, run_task
+from office_flow import ExportError, ReportError, run_task
 from office_flow.gateway import HandoffError
 from office_flow.revision import suggest
 
@@ -23,6 +23,7 @@ from . import (
     accounts,
     activity,
     authoring,
+    continuation,
     feeds,
     knowledge,
     recovery,
@@ -37,6 +38,11 @@ from .store import Store
 ROOT = Path(__file__).resolve().parents[1]
 AGENTS = {"manager", "planner", "data", "writer", "checker"}
 Runner = Callable[[str, str, str, Path, Callable[[str, str], None]], str]
+
+
+class ContinueTask(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    consent: bool = Field(strict=True)
 
 
 class RequestTask(BaseModel):
@@ -117,21 +123,24 @@ def execute(store: Store, task, runner: Runner | None):
             with store.connection() as db:
                 doc = workspace.document(db, task['doc_id'], task['base'])
             selection = json.loads(task['selection']) if task['selection'] else None
-            suggestion = suggest(task_id, doc, task['section'], task['prompt'], emit, selection=selection)
+            suggestion = suggest(task_id, doc, task['section'], task['prompt'], emit, selection=selection,
+                                 gateway=continuation.SavedGateway(store, task, emit))
             store.finish(task_id, markdown=suggestion)
             return
         directory.mkdir()
         args = (task_id, task['scenario'], task['prompt'], directory, emit)
-        markdown = run_task(*args, progress=emit) if runner is None else runner(*args)
+        markdown = (run_task(*args, progress=emit, gateway=continuation.SavedGateway(store, task, emit))
+                    if runner is None else runner(*args))
         if not isinstance(markdown, str) or not markdown.strip():
             raise ValueError("missing markdown")
         check_file(directory, "report.md")
         if task["scenario"] == "tech":
             check_file(directory, "report.pdf")
     except ReportError as exc:
-        store.finish(task_id, error=str(exc))
+        store.finish(task_id, error=str(exc), keep_steps=isinstance(exc, ExportError))
     except HandoffError as exc:
-        store.finish(task_id, error='未能取得有效的协作回复。' + exc.explanation)
+        keep = exc.category not in ('reason', 'rejected', 'checkpoint', 'mismatch')
+        store.finish(task_id, error='未能取得有效的协作回复。' + exc.explanation, keep_steps=keep)
     except Exception:  # noqa: BLE001 - failures in one workflow must not stop the queue
         # Raw exceptions may contain upstream responses, paths or API keys.
         store.finish(
@@ -239,6 +248,14 @@ def create_app(
         if not rows:
             raise HTTPException(404, "任务不存在。")
         return rows[0]
+
+    @app.post('/api/tasks/{task_id}/resume', status_code=202)
+    def continue_interrupted(task_id: str, payload: ContinueTask):
+        if not payload.consent:
+            raise HTTPException(422, '请先核对本次继续处理的范围和费用。')
+        child = continuation.resume(store, task_id)
+        wake.set()
+        return detail(child)
 
     @app.get("/api/tasks/{task_id}/files/{name}")
     def download(task_id: str, name: str):

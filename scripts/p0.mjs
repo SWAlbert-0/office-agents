@@ -10,10 +10,11 @@ const env = process.env;
 // Explicit local selection is isolated from the cloud model, endpoint, key and session state.
 const local = process.argv.includes('--ollama');
 const recording = process.argv.includes('--record-local');
+const mixed = process.argv.includes('--mixed');
 const soak = process.argv.includes('--soak');
 const course = recording || process.argv.includes('--course');
-const probeLocal = course || process.argv.includes('--probe');
-const assisted = course || process.argv.includes('--assisted');
+const probeLocal = course || mixed || process.argv.includes('--probe');
+const assisted = course || mixed || process.argv.includes('--assisted');
 if (
   process.argv
     .slice(2)
@@ -27,16 +28,18 @@ if (
           '--assisted',
           '--course',
           '--record-local',
+          '--mixed',
           '--soak',
         ].includes(arg),
     ) ||
   (soak && !recording) ||
+  (mixed && (course || process.argv.includes('--probe'))) ||
   (assisted && !probeLocal) ||
   (course && process.argv.includes('--probe')) ||
   (probeLocal && (!local || process.argv.includes('--team') || process.argv.includes('--serve')))
 ) {
   throw Error(
-    'Usage: node scripts/p0.mjs [--ollama] [--team|--serve] or --ollama [--record-local|--course|--probe [--assisted]]',
+    'Usage: node scripts/p0.mjs [--ollama] [--team|--serve] or --ollama [--record-local|--course|--mixed|--probe [--assisted]]',
   );
 }
 const provider = local ? 'ollama' : 'office';
@@ -247,11 +250,13 @@ try {
           '-B',
           '-X',
           'utf8',
-          recording
-            ? 'scripts/record_local.py'
-            : course
-              ? 'scripts/check_ollama_course.py'
-              : 'scripts/check_ollama_probe.py',
+          mixed
+            ? 'scripts/check_ollama_mixed.py'
+            : recording
+              ? 'scripts/record_local.py'
+              : course
+                ? 'scripts/check_ollama_course.py'
+                : 'scripts/check_ollama_probe.py',
           ...(soak ? ['--soak'] : []),
         ],
         {

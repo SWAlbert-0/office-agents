@@ -20,7 +20,7 @@ _INTERVAL = 0.65
 _ACTIVE = ('queued', 'running')
 _After = Annotated[int, Query(ge=0, le=2**31 - 1)]
 _KINDS = ('parsing', 'parsed', 'started', 'preparing', 'sent', 'received', 'unconfirmed',
-          'collected', 'metric', 'approved', 'rejected', 'exported')
+          'collected', 'metric', 'approved', 'rejected', 'exported', 'reused', 'local_generation')
 _TOOLS = {'data': 'office_calculate', 'checker': 'office_verify'}
 _PERCENT = r'(?:100(?:\.0{1,4})?|[0-9]{1,2}(?:\.[0-9]{1,4})?)%'
 _AUTHOR = {

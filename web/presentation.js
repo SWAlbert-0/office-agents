@@ -226,10 +226,10 @@ function trace(task, changed) {
   const rejection = returns.at(-1);
   $('review').hidden = !rejection;
   if (rejection) {
-    const approved = events.find((e) => e.details?.kind === 'approved');
+    const approved = events.find((e) => e.seq > rejection.seq && e.details?.kind === 'approved');
     const outcome = approved ? `，第 ${approved.details.round} 稿通过` : '';
-    const label = `第 ${rejection.details?.round ?? returns.length} 稿退回${outcome}`;
-    const reason = rejection.message.split(' · ')[1] || '本次审核未通过，请核对该稿及统计依据。';
+    const label = `第 ${rejection.details?.round ?? returns.length} 稿${rejection.agent === 'manager' ? '验收' : '审核'}退回${outcome}`;
+    const reason = task.rejection || rejection.message.split(' · ')[1] || '本次审核未通过，请核对该稿及统计依据。';
     $('review').replaceChildren(node('strong', label), reason);
   }
   $('last-update').textContent = events.length
@@ -255,7 +255,8 @@ function steps(events, failed) {
     if (d?.kind === 'unconfirmed') actions[d.target] = '未收到有效回复';
     if (d?.kind === 'metric' && d.metric) actions.data = `${d.metric} ${d.value}`;
     if (d?.kind === 'approved') actions.checker = '数据、章节和格式已核对';
-    if (d?.kind === 'rejected') actions.checker = `第 ${d.round} 稿已退回`;
+    if (d?.kind === 'rejected') actions[agent] = `第 ${d.round} 稿已退回`;
+    if (d?.kind === 'reused') actions[agent] = '已复用原步骤';
   }
   const last = events.at(-1),
     info = last?.details;
@@ -304,8 +305,13 @@ function progress(task, scene) {
     if (rejected && rejected === last) heading = '报告未通过审核';
     else if (info?.kind === 'unconfirmed') heading = `未收到 ${names[info.target]} 的有效回复`;
     else heading = '汇报生成未完成';
-    body = [task.error, rejected === last ? rejected?.message : ''].filter(Boolean).join('\n');
-    advice = '重新生成会从头开始，并可能再次消耗模型额度。';
+    body = [task.error, rejected === last ? task.rejection || rejected?.message : ''].filter(Boolean).join('\n');
+    $('continue-task').hidden = !task.saved_steps && !task.continued_as;
+    $('continue-task').textContent = task.continued_as ? '查看后续任务' : '继续未完成步骤';
+    $('retry').classList.toggle('primary', $('continue-task').hidden);
+    advice = task.saved_steps
+      ? `已保存 ${task.saved_steps} 个步骤。继续处理会沿用已核验的结果，未完成的步骤可能再次计费。`
+      : task.continued_as ? '已另建后续任务。查看进度不会发起新的模型请求。' : '重新生成会从头开始，并可能再次消耗模型额度。';
   } else if (task.status === 'queued') {
     heading = '已收到需求，正在排队';
     body = '服务会按提交顺序处理汇报。开始后，这里会自动显示进度。';
