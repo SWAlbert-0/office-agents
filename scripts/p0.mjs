@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync, readFileSync, openSync, existsSync, closeSync } from 'node:fs';
 import { resolve, join, dirname, delimiter } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { savedProvider } from './provider-config.mjs';
 
 const env = process.env;
 // Explicit local selection is isolated from the cloud model, endpoint, key and session state.
@@ -43,11 +44,20 @@ if (
   );
 }
 const provider = local ? 'ollama' : 'office';
+const saved = local ? null : savedProvider();
+let resolvedApiKey = '';
 function compatibleProvider() {
+  const settings = saved || {
+    OFFICE_API_KEY: env.OFFICE_API_KEY?.trim(),
+    OFFICE_MODEL: env.OFFICE_MODEL?.trim(),
+    OFFICE_BASE_URL: env.OFFICE_BASE_URL?.trim(),
+    OFFICE_API: env.OFFICE_API?.trim() || 'openai-completions',
+  };
   for (const key of ['OFFICE_API_KEY', 'OFFICE_MODEL', 'OFFICE_BASE_URL']) {
-    if (!env[key]?.trim()) throw Error(`Missing ${key}`);
+    if (!settings[key]) throw Error(`Missing ${key}`);
   }
-  const endpoint = new URL(env.OFFICE_BASE_URL);
+  resolvedApiKey = settings.OFFICE_API_KEY;
+  const endpoint = new URL(settings.OFFICE_BASE_URL);
   if (
     endpoint.username ||
     endpoint.password ||
@@ -57,11 +67,11 @@ function compatibleProvider() {
   ) {
     throw Error('Use HTTPS or local inference without embedded credentials');
   }
-  const model = { id: env.OFFICE_MODEL, name: env.OFFICE_MODEL, contextWindow: 64000, maxTokens: 4096 };
+  const model = { id: settings.OFFICE_MODEL, name: settings.OFFICE_MODEL, contextWindow: 64000, maxTokens: 4096 };
   if (endpoint.href.replace(/\/$/, '') === 'https://api.minimax.cn/v1' && model.id === 'DeepSeek-Flash') {
     model.compat = { supportsUsageInStreaming: true };
   }
-  return { baseUrl: endpoint.href, api: 'openai-completions', apiKey: '${OFFICE_API_KEY}', models: [model] };
+  return { baseUrl: endpoint.href, api: settings.OFFICE_API, apiKey: '${OFFICE_API_KEY}', models: [model] };
 }
 const backend = local ? await (await import('./ollama.mjs')).localProvider() : compatibleProvider();
 const model = backend.models[0].id;
@@ -167,7 +177,7 @@ Object.assign(childEnv, {
   OPENCLAW_CONFIG_PATH: config,
   OPENCLAW_GATEWAY_TOKEN: token,
   ...(business ? { OFFICE_PLUGIN_INSTANCE: random() } : {}),
-  ...(local ? {} : { OFFICE_API_KEY: env.OFFICE_API_KEY }),
+  ...(local ? {} : { OFFICE_API_KEY: resolvedApiKey }),
   OPENCLAW_NO_RESPAWN: '1',
   TMPDIR: root,
   TEMP: root,

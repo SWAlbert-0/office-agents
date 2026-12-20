@@ -17,7 +17,7 @@ ROLES = ('manager', 'planner', 'data', 'writer', 'checker')
 # Only these diagnostics cross the model boundary. Never echo a rejected reply or a challenge.
 DIAGNOSTICS = {
     'gateway': '请确认网关和模型服务可用，稍后再试。',
-    'ollama': '未取得本机 Qwen 的有效回复。请检查 127.0.0.1:11434 上的 Ollama 和已安装的 qwen3.5:4b。未切换在线服务。',
+    'ollama': '未取得本机模型的有效回复。请检查 127.0.0.1:11434 上的 Ollama、已选择的模型和模型能力。未切换在线服务。',
     'context': '本次内容超过本机模型可处理的范围。请精简大纲或摘录后重新规划。',
     'tool': '未取得本步原生业务工具的核算记录，请调用指定工具后再回答。',
     'mismatch': '独立核算发现比例不一致，审核不得放行，请退回修正。',

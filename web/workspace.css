@@ -997,6 +997,8 @@ summary {
   padding: 4px 0;
 }
 #modal {
+  display: flex;
+  flex-direction: column;
   border: none;
   border-radius: 14px;
   max-width: calc(100vw - 32px);
@@ -1004,16 +1006,19 @@ summary {
   max-height: 90dvh;
   color: var(--ink);
   padding: 0;
+  overflow: hidden;
   background: var(--paper);
   box-shadow: 0 15px 100px #0e28543d;
 }
 #modal.wide {
-  width: 850px;
+  width: min(850px, calc(100vw - 32px));
 }
+
 #modal::backdrop {
   background: #091b3b66;
 }
 .modal-title {
+  flex: none;
   background: var(--paper);
   border-bottom: 1px solid var(--line);
   padding: 13px 22px;
@@ -1027,6 +1032,8 @@ summary {
   min-height: 32px;
 }
 .modal-body {
+  min-height: 0;
+  overflow: auto;
   padding: 20px 24px 24px;
 }
 #dialog-error {

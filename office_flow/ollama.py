@@ -2,12 +2,29 @@
 
 import http.client
 import json
+import os
 import re
+from pathlib import Path
 
 from .gateway import DIAGNOSTICS, HandoffError, _object, rejection_reason
 
 MODEL = 'qwen3.5:4b'
 LIMIT = 2 * 1024 * 1024
+
+
+def selected_model(directory=None):
+    directory = Path(directory or os.getenv('OFFICE_API_DIR') or '.runtime/api')
+    try:
+        config = json.loads((directory / 'models.json').read_text(encoding='utf8'))
+        profile = config.get('providers', {}).get('ollama', {})
+        if profile.get('kind') == 'ollama' and re.fullmatch(r'[A-Za-z0-9._:/-]{1,120}', profile.get('model', '')):
+            return profile['model']
+        legacy = json.loads((directory / 'provider-settings.json').read_text(encoding='utf8'))
+        if legacy.get('provider') == 'ollama' and re.fullmatch(r'[A-Za-z0-9._:/-]{1,120}', legacy.get('model', '')):
+            return legacy['model']
+    except (OSError, ValueError, TypeError):
+        pass
+    return os.getenv('OFFICE_OLLAMA_MODEL', MODEL)
 
 
 def _request(route, payload=None):
@@ -31,16 +48,17 @@ def _request(route, payload=None):
         conn.close()
 
 
-def installed():
+def installed(model=None, directory=None):
+    model = model or selected_model(directory)
     tags = _request('/api/tags').get('models')
     matches = (
-        [t for t in tags if isinstance(t, dict) and t.get('name') == MODEL] if isinstance(tags, list) else []
+        [t for t in tags if isinstance(t, dict) and t.get('name') == model] if isinstance(tags, list) else []
     )
     if len(matches) != 1:
         raise HandoffError(category='ollama')
     tag = matches[0]
     if (
-        tag.get('model') != MODEL
+        tag.get('model') != model
         or type(tag.get('size')) is not int
         or tag['size'] < 100_000_000
         or not isinstance(tag.get('digest'), str)
@@ -49,7 +67,7 @@ def installed():
         or tag.get('remote_model')
     ):
         raise HandoffError(category='ollama')
-    info = _request('/api/show', {'model': MODEL})
+    info = _request('/api/show', {'model': model})
     if (
         info.get('remote_host')
         or info.get('remote_model')
@@ -144,11 +162,13 @@ def _prompt(stage, packet):
 class OllamaDraft:
     local_model = True
 
-    def __init__(self, emit):
+    def __init__(self, emit, model=None, directory=None):
         self.emit = emit
+        self.directory = Path(directory or os.getenv('OFFICE_API_DIR') or '.runtime/api')
+        self.model = model or selected_model(self.directory)
 
     def generate(self, stage, instruction, packet, parse):
-        digest = installed()
+        digest = installed(self.model, self.directory)
         payload = _prompt(stage, packet)
         if stage in ('checker', 'manager') and (
             not packet.get('facts') or set(packet['facts']) == {'services'}
@@ -176,7 +196,7 @@ class OllamaDraft:
         feedback = ''
         rejected = False
         for attempt in (1, 2):
-            if attempt > 1 and installed() != digest:
+            if attempt > 1 and installed(self.model, self.directory) != digest:
                 raise HandoffError(category='ollama')
             role = {
                 'planner': '规划大纲',
@@ -186,7 +206,7 @@ class OllamaDraft:
                 'manager': '独立验收',
             }[stage]
             request = {
-                'model': MODEL,
+                'model': self.model,
                 'format': schema(stage, packet),
                 'stream': False,
                 'think': False,
@@ -205,7 +225,7 @@ class OllamaDraft:
             result = _request('/api/chat', request)
             msg = result.get('message')
             if (
-                result.get('model') != MODEL
+                result.get('model') != self.model
                 or result.get('done') is not True
                 or not isinstance(msg, dict)
                 or msg.get('role') != 'assistant'

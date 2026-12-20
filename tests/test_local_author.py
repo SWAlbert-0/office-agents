@@ -30,6 +30,22 @@ class StructuredLocalTests(unittest.TestCase):
         self.packets = []
         self.enterContext(patch.object(ollama, '_request', side_effect=self.answer))
 
+    def test_selected_model_uses_custom_api_directory_even_when_online_is_active(self):
+        (self.root / 'models.json').write_text(
+            json.dumps(
+                {
+                    'version': 1,
+                    'active': 'deepseek',
+                    'providers': {
+                        'deepseek': {'kind': 'online', 'model': 'cloud-model'},
+                        'ollama': {'kind': 'ollama', 'model': 'local-model:7b'},
+                    },
+                }
+            ),
+            encoding='utf8',
+        )
+        self.assertEqual(ollama.selected_model(self.root), 'local-model:7b')
+
     def answer(self, path, body=None):
         if path == '/api/tags':
             return {'models': [self.tag]}

@@ -40,6 +40,7 @@ import { knowledgePage } from './knowledge.js';
 import { examples } from './publication.js';
 import { cyclesPage, cycleActions } from './cycles.js';
 import { session, localFetch, leavingSession } from './session.js';
+import { providerSettings } from './providers.js';
 import { readInference } from './start.js';
 import { accountRail, membersPage, inbox, needsMe, teamActions } from './team.js';
 
@@ -89,7 +90,7 @@ function reportRows(list) {
 function jobRows(list) {
   return list.map(
     (j) =>
-      h`<a href="${jobUrl(j)}" class="job-row"><div class="file-title"><strong>${jobTitle(j)}</strong><small>${j.scenario === 'author' ? (j.engine === 'ai' ? '五角色建报' : j.engine === 'ollama' ? '本机 Qwen 建报' : '本地建报') : j.excerpt ? '选区改写' : j.scenario === 'studio' ? '分节改写' : '整篇生成'} · ${time(j.created_at)}</small></div>${badge(j.status)}</a>`,
+      h`<a href="${jobUrl(j)}" class="job-row"><div class="file-title"><strong>${jobTitle(j)}</strong><small>${j.scenario === 'author' ? (j.engine === 'ai' ? '五角色建报' : j.engine === 'ollama' ? '本机模型建报' : '本地建报') : j.excerpt ? '选区改写' : j.scenario === 'studio' ? '分节改写' : '整篇生成'} · ${time(j.created_at)}</small></div>${badge(j.status)}</a>`,
   );
 }
 const environment = () => h`<div class="home-environment">${icon('device')}<span id="home-inference" role="status">正在检测模型服务…</span>${btn('refreshInference', '重新检测', '', 'bare compact')}</div>`;
@@ -433,6 +434,7 @@ const actions = {
   olderJobs: (before) => showJobs($('#jobs-view').value, before),
   search,
   help,
+  providerSettings,
   upload: () => importFile(refresh),
   source: (id) => previewSource(id),
   trace: async (id) => {

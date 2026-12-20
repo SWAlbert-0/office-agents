@@ -36,7 +36,7 @@ def _messages(root, role, key):
 
 def _items(rows, name):
     for seq, kind, msg in rows:
-        if kind != 'assistant' or msg.get('provider') != 'ollama' or msg.get('model') != 'qwen3.5:4b':
+        if kind != 'assistant' or msg.get('provider') != 'ollama' or not isinstance(msg.get('model'), str):
             continue
         run = msg.get('__openclaw', {}).get('runId')
         for item in msg.get('content', []):
@@ -88,7 +88,7 @@ def exact_reply(root, sender, target, step):
             and seq > done
             and msg.get('stopReason') == 'stop'
             and msg.get('provider') == 'ollama'
-            and msg.get('model') == 'qwen3.5:4b'
+            and isinstance(msg.get('model'), str)
             and msg.get('__openclaw', {}).get('runId') == run
         ]
         (text,) = [item['text'] for item in reply['content'] if item.get('type') == 'text']

@@ -26,6 +26,7 @@ from . import (
     continuation,
     feeds,
     knowledge,
+    providers,
     recovery,
     reviews,
     schedules,
@@ -220,6 +221,7 @@ def create_app(
     app.include_router(workspace.router(store, wake))
     app.include_router(authoring.router(store, wake))
     app.include_router(knowledge.router(store))
+    app.include_router(providers.router(store))
     app.include_router(feeds.router(store))
     app.include_router(schedules.router(store))
 

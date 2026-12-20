@@ -154,13 +154,14 @@ def router(store, wake):
     @api.get('/local-model')
     def local_model():
         from office_flow.gateway import HandoffError
-        from office_flow.ollama import MODEL, installed
+        from office_flow.ollama import installed, selected_model
 
+        model = selected_model(store.root)
         try:
-            installed()
+            installed(model, store.root)
         except HandoffError:
-            return {'available':False, 'provider':'ollama', 'model':MODEL}
-        return {'available':True, 'provider':'ollama','model':MODEL}
+            return {'available': False, 'provider': 'ollama', 'model': model}
+        return {'available': True, 'provider': 'ollama', 'model': model}
 
     @api.post('/resolve')
     def match(data: Prompt):
@@ -393,6 +394,7 @@ def execute(store, tid, emit):
             completed,
             emit,
             saved_steps=len(history),
+            directory=store.root,
         )
         elapsed = round((perf_counter() - started) * 1000)
         status, error = 'running', None

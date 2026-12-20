@@ -320,7 +320,7 @@ async function calculate() {
  ${factSummary()}${connections()}${cited()}
  <hr><h3>选择起草方式</h3>
  <label class="engine"><input type="radio" name="engine" value="local" checked><span>本地起草<small>按规则安排章节和建议，无需模型。</small></span></label>
- <label class="engine"><input type="radio" name="engine" value="ollama"><span>本机 Qwen<small>用本机 Ollama 的 qwen3.5:4b 分步起草和复核，无需网关。</small></span></label>
+ <label class="engine"><input type="radio" name="engine" value="ollama"><span>本机模型<small>用本机 Ollama 已选择的模型分步起草和复核，无需网关。</small></span></label>
  <label class="engine"><input type="radio" name="engine" value="ai"><span>五角色协作<small>由 Planner 规划结构，需 OpenClaw 网关。</small></span></label>
  ${btn('planBrief', '生成可编辑大纲', 'arrow', 'primary wide-action')}</section>`;
   if (['ai', 'ollama'].includes(match.engine)) $(`input[name=engine][value=${match.engine}]`).checked = true;
@@ -382,7 +382,7 @@ function drawRun(advancing) {
     { brief } = snapshot;
   const planning = status === 'awaiting',
     done = status === 'completed';
-  const markup = h`<div class="run-head">${title(brief.title, `${brief.department} · ${period(brief.period)} · ${direct() ? '本机 Qwen 起草' : talk() ? '五角色协作' : '本地规则起草'}${Object.values(model.sources).some((s) => s.sample) ? ' · 示例资料' : ''}`, h`${badge(status)}${btn('showActivity', '协作记录', 'flow', 'compact')}`)}</div>
+  const markup = h`<div class="run-head">${title(brief.title, `${brief.department} · ${period(brief.period)} · ${direct() ? '本机模型起草' : talk() ? '五角色协作' : '本地规则起草'}${Object.values(model.sources).some((s) => s.sample) ? ' · 示例资料' : ''}`, h`${badge(status)}${btn('showActivity', '协作记录', 'flow', 'compact')}`)}</div>
  <button data-action="stageDetails" class="stages-toggle" aria-expanded="false" aria-controls="run-stages">${done ? '全部 5 步已完成' : stage === 'publish' ? (status === 'failed' ? '草稿保存未完成' : '正在保存草稿') : `第 ${planning ? 1 : order.indexOf(stage) + 1} / 5 步 · ${names[stage]}`}<span>全部步骤 ${icon('down')}</span></button>
  <ol id="run-stages" class="run-stages" aria-label="建报进度">${order.map((key, i) => {
    const previous = last(key),
@@ -393,10 +393,10 @@ function drawRun(advancing) {
  <div class="author-grid"><div>
  ${
    planning
-     ? h`<section class="panel planner-sheet">${heading('确认写作大纲', btn('addChapter', '添加章节', 'plus', 'compact'))}<p>${talk() ? '可修改标题、写作要求和引用资料。' : '本地规则按资料类型起草。需要自定义写作目标时可选择本机 Qwen 或五角色协作。'}${available().length > 1 ? '联合分析仅纳入本节勾选的资料。' : ''}</p><div id="plan-lines"></div><div class="row plan-end"><small id="outline-state" role="status">${model.outline ? '已保存调整' : '等待确认'}</small>${btn('planEvidence', quoteKeys().length ? '核对原文和依据' : '查看统计依据', 'sheet', 'mobile-evidence bare')}<div class="actions">${btn('saveOutline', '保存大纲', 'save')}${btn('writeReport', '确认并起草', 'arrow', 'primary')}</div></div></section>`
+     ? h`<section class="panel planner-sheet">${heading('确认写作大纲', btn('addChapter', '添加章节', 'plus', 'compact'))}<p>${talk() ? '可修改标题、写作要求和引用资料。' : '本地规则按资料类型起草。需要自定义写作目标时可选择本机模型或五角色协作。'}${available().length > 1 ? '联合分析仅纳入本节勾选的资料。' : ''}</p><div id="plan-lines"></div><div class="row plan-end"><small id="outline-state" role="status">${model.outline ? '已保存调整' : '等待确认'}</small>${btn('planEvidence', quoteKeys().length ? '核对原文和依据' : '查看统计依据', 'sheet', 'mobile-evidence bare')}<div class="actions">${btn('saveOutline', '保存大纲', 'save')}${btn('writeReport', '确认并起草', 'arrow', 'primary')}</div></div></section>`
      : h`
  ${status === 'failed' ? h`<section class="failure panel"><strong>${names[stage]}未完成</strong><p>${model.error}</p><p>已保存 ${steps.length} 份阶段成果。${stage === 'publish' ? '只重试本机保存，不会再次调用模型。' : `继续时会从「${names[stage]}」开始。`}</p>${talk() && stage !== 'publish' ? h`<p class="retry-hint">继续会重新发送${stage === 'planner' ? '需求和资料类型' : '已确认的统计摘要及本步骤所需成果'}${direct() ? '，仅在本机推理。' : '，可能再次计费。'}</p>` : ''}<div class="actions">${btn('retryRun', stage === 'publish' ? '重试保存' : '继续' + names[stage], 'play', 'primary')}${talk() && stage !== 'publish' ? btn('copyLocal', '改用本地规则起草', 'doc') : ''}${btn('startOver', '修改需求重新建报', 'edit')}</div></section>` : done ? h`<section class="panel finished"><div class="row"><div><h2>初稿已保存</h2><p>可在报告编辑器复核统计、批注并导出。</p></div>${action('#edit/' + doc_id, '编辑初稿', 'arrow', 'primary')}</div></section>` : h`<div role="status" class="panel"><strong>${status === 'queued' ? '等待执行' : names[stage]}</strong><p>已保存 ${steps.length} 份成果。可离开页面，从智能体协作返回。</p></div>`}
- <section class="panel results">${heading('阶段成果', h`<small>${direct() ? 'Ollama · 同一本机模型分步执行' : talk() ? 'OpenClaw' : '本地规则 · 未调用模型'}</small>`)}${
+ <section class="panel results">${heading('阶段成果', h`<small>${direct() ? 'Ollama · 所选本机模型分步执行' : talk() ? 'OpenClaw' : '本地规则 · 未调用模型'}</small>`)}${
    steps.length
      ? steps
          .slice()
@@ -406,7 +406,7 @@ function drawRun(advancing) {
  }</section>`
  }
  </div><aside class="author-side"><section class="panel"><div class="row"><h2>建报需求</h2>${link('#agents', '任务列表')}</div><p class="request-copy">${brief.prompt}</p>${available().length ? h`${heading('统计依据', h`<small>${available().length} 份表格</small>`)}${factSummary()}` : ''}<div id="plan-joints">${connections(outline || model.outline)}${cited(outline || model.outline)}</div></section>
- ${planning ? h`<section class="panel">${heading('起草说明', icon('doc'))}<p>${direct() ? '应用保留统计和摘录绑定，本机 Qwen 拟定各节标题与目标。核对后再生成草稿。' : talk() ? '确认后按大纲调用五个角色。系统保留每轮审核意见，未通过时会安排修改。' : '本地模式依据资料类型和章节安排统计、摘要与建议。自定义章节按选中资料生成摘要，也可选模型方式起草。'}</p></section>` : ''}</aside></div>`;
+ ${planning ? h`<section class="panel">${heading('起草说明', icon('doc'))}<p>${direct() ? '应用保留统计和摘录绑定，本机模型拟定各节标题与目标。核对后再生成草稿。' : talk() ? '确认后按大纲调用五个角色。系统保留每轮审核意见，未通过时会安排修改。' : '本地模式依据资料类型和章节安排统计、摘要与建议。自定义章节按选中资料生成摘要，也可选模型方式起草。'}</p></section>` : ''}</aside></div>`;
   if (advancing) {
     // Completed steps and the evidence column keep their exact DOM nodes, including
     // selections, open/closed disclosures and scroll positions across checkpoints.
@@ -458,7 +458,7 @@ function stepView(s, i) {
   const result = s.stage === 'planner' ? `${c.sections.length} 节` : s.stage === 'data'
     ? `优先核对 ${c.priority.length} 项` : s.stage === 'writer' ? `${c.blocks.length} 节` : c.passed ? '通过' : '退回修订';
   const draft = s.round > 1 ? `第 ${s.round} 稿${s.stage === 'writer' ? '修订' : ''}` : '';
-  return h`<details class="step-entry" data-seq="${s.seq}" ${i === 0 || (s.stage === 'writer' && last('writer').seq === s.seq) ? 'open' : ''}><summary>${c.local_check ? '本地检查 · ' : direct() ? '本机 Qwen · ' : talk() ? roles[s.stage] + ' · ' : ''}${[names[s.stage], draft, result].filter(Boolean).join(' · ')}<small>${time(s.finished)} · ${s.elapsed_ms} ms</small></summary>${content}</details>`;
+  return h`<details class="step-entry" data-seq="${s.seq}" ${i === 0 || (s.stage === 'writer' && last('writer').seq === s.seq) ? 'open' : ''}><summary>${c.local_check ? '本地检查 · ' : direct() ? '本机模型 ·' : talk() ? roles[s.stage] + ' · ' : ''}${[names[s.stage], draft, result].filter(Boolean).join(' · ')}<small>${time(s.finished)} · ${s.elapsed_ms} ms</small></summary>${content}</details>`;
 }
 function outlineSummary(o) {
   return h`<ol class="outline-summary">${o.sections.map((s) => h`<li><strong>${s.heading}</strong> · ${[...s.uses.map((k) => kinds[k]), ...(s.cites || []).map(quoteName)].join('、')}<p>${s.goal}</p></li>`)}</ol>`;
@@ -555,19 +555,19 @@ async function consent(kind) {
   if (pending !== confirmation || confirmation.owner !== session) return;
   if (isDirect && !backend.available) {
     pending = null;
-    throw Error('未检测到本机 qwen3.5:4b。请检查 Ollama 服务和本机模型，或选择本地规则起草。没有发送报告资料。');
+    throw Error('未检测到可用的本机模型。请检查 Ollama 服务和模型安装状态，或选择本地规则起草。没有发送报告资料。');
   }
   const plan = data.outline || model.outline,
     joint = comparisons(plan);
   const outgoing = planning ? [] : chosenQuotes(plan);
   dialog(
     retry ? '继续' + names[model.stage] : starting ? '确认提交规划' : isDirect ? '确认本机起草' : '确认开始协作',
-    h`<p>${isDirect ? '仅发送至本机 Ollama · qwen3.5:4b。由同一个模型分步起草与复核，未连接在线服务。请人工检查初稿。' : h`接收方由本机 OpenClaw 网关配置。${backend.label}。${backend.available && backend.provider === 'ollama' ? '本机推理，请复核数字和引用。' : '调用可能计费。'}${retry ? '上次中断前的请求也可能已计费。' : ''}`}</p>${preferenceNote(prefs.phrases, starting)}<p class="passage">${model.snapshot.brief.prompt}</p><strong>${model.snapshot.brief.title}</strong><p>${model.snapshot.brief.department} · ${period(model.snapshot.brief.period)} · ${
+    h`<p>${isDirect ? `仅发送至本机 Ollama · ${backend.model || '当前选定模型'}。由同一个模型分步起草与复核，未连接在线服务。请人工检查初稿。` : h`接收方由本机 OpenClaw 网关配置。${backend.label}。${backend.available && backend.provider === 'ollama' ? '本机推理，请复核数字和引用。' : '调用可能计费。'}${retry ? '上次中断前的请求也可能已计费。' : ''}`}</p>${preferenceNote(prefs.phrases, starting)}<p class="passage">${model.snapshot.brief.prompt}</p><strong>${model.snapshot.brief.title}</strong><p>${model.snapshot.brief.department} · ${period(model.snapshot.brief.period)} · ${
       available()
         .map((k) => kinds[k])
         .join('、') || '仅用文档'
     }</p>
- ${planning ? h`<p>这一步发送本次勾选的偏好（如有），以及上述需求、标题、部门、期间${available().length ? `、${available().length} 类统计资料名称` : ''}${quoteKeys().length ? `及 ${quoteKeys().length} 个摘录编号` : ''}，生成大纲后暂停。不会附加统计值或摘录原文。</p>` : h`<strong>${plan.sections.length} 节大纲${available().length ? ` · ${available().length} 份汇总表` : ''}${joint.length ? ` · ${joint.length} 项联合分析` : ''}</strong><details><summary>查看章节和引用范围</summary>${outlineSummary(plan)}</details>${available().length ? h`<details><summary>查看将发送的汇总表及联合测算</summary><pre>${JSON.stringify({ facts: model.snapshot.facts, joint }, null, 2)}</pre></details>` : ''}<p>${isDirect ? '本机 Qwen 会使用分析、草稿和审核意见。程序核算统计数据，部分章节由模型从备选内容中选择跟进建议或资料说明。' : '协作时会传递各角色的分析、草稿及意见。'}</p>`}
+ ${planning ? h`<p>这一步发送本次勾选的偏好（如有），以及上述需求、标题、部门、期间${available().length ? `、${available().length} 类统计资料名称` : ''}${quoteKeys().length ? `及 ${quoteKeys().length} 个摘录编号` : ''}，生成大纲后暂停。不会附加统计值或摘录原文。</p>` : h`<strong>${plan.sections.length} 节大纲${available().length ? ` · ${available().length} 份汇总表` : ''}${joint.length ? ` · ${joint.length} 项联合分析` : ''}</strong><details><summary>查看章节和引用范围</summary>${outlineSummary(plan)}</details>${available().length ? h`<details><summary>查看将发送的汇总表及联合测算</summary><pre>${JSON.stringify({ facts: model.snapshot.facts, joint }, null, 2)}</pre></details>` : ''}<p>${isDirect ? `所选本机模型会使用分析、草稿和审核意见。程序核算统计数据，部分章节由模型从备选内容中选择跟进建议或资料说明。` : '协作时会传递各角色的分析、草稿及意见。'}</p>`}
  ${
    outgoing.length
      ? h`<strong>将发送以下 ${outgoing.length} 段原文</strong><small>来源名称仅供本机核对。${isDirect ? '本机模型会在起草和复核时使用已确认摘录。' : '后续各角色可见全部已确认摘录。'}</small><div class="kb-consent">${outgoing.map(
@@ -580,7 +580,7 @@ async function consent(kind) {
      : ''
  }
  <p>不自动附加源文件名、表格原始行或记录编号。请检查手动填写的内容。</p>
- <label class="consent"><input type="checkbox" id="write-consent">${isDirect ? '我确认将以上资料交给本机 Qwen 处理' : '我确认以上范围及可能产生的费用'}</label>${btn('submitRun', retry ? '继续执行' : starting ? '提交规划' : '开始写作', 'spark', 'primary')}`,
+ <label class="consent"><input type="checkbox" id="write-consent">${isDirect ? '我确认将以上资料交给所选本机模型处理' : '我确认以上范围及可能产生的费用'}</label>${btn('submitRun', retry ? '继续执行' : starting ? '提交规划' : '开始写作', 'spark', 'primary')}`,
   );
   const use = $('#use-writing', modal);
   if (starting && use) use.onchange = () => {

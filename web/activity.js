@@ -95,7 +95,7 @@ export function watchActivity(id, update, connection) {
       if (event.seq !== events.length + 1) throw Error('活动序号不连续');
       const entry = describe(event, packet.scenario, round);
       if (packet.engine === 'local') entry.name = '本地规则';
-      if (packet.engine === 'ollama') entry.name = '本机 Qwen';
+      if (packet.engine === 'ollama') entry.name = '本机模型';
       events.push(entry);
       if (event.details.kind === 'rejected') round = (event.details.round ?? round) + 1;
     }

@@ -509,7 +509,7 @@ def plan_with_slots(gateway, brief, facts, citations):
     )
 
 
-def perform(task_id, stage, engine, snapshot, outline, completed, emit, *, saved_steps=0):
+def perform(task_id, stage, engine, snapshot, outline, completed, emit, *, saved_steps=0, directory=None):
     """Return one checkpoint. No queue or document mutation happens inside the model boundary."""
     brief, facts, joint = snapshot['brief'], snapshot['facts'], snapshot['joint']
     citations = snapshot.get('citations', {})
@@ -520,7 +520,7 @@ def perform(task_id, stage, engine, snapshot, outline, completed, emit, *, saved
     if gateway:
         gateway.seq = saved_steps
     if engine == 'ollama':
-        gateway = OllamaDraft(emit)
+        gateway = OllamaDraft(emit, directory=directory)
     detailed = engine == 'ollama' or (engine == 'ai' and gateway.business is True)
     if stage == 'planner':
         if not remote:

@@ -1,10 +1,29 @@
 // Project-local smoke tests. Never pull weights, read .env, forward API keys or send office files.
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const chatModel = 'qwen3.5:4b';
+const defaultChatModel = 'qwen3.5:4b';
+export function configuredChatModel(environment = process.env) {
+  try {
+    const root = environment.OFFICE_API_DIR || '.runtime/api';
+    const value = JSON.parse(readFileSync(join(root, 'models.json'), 'utf8'));
+    const profile = value?.providers?.ollama;
+    if (profile?.kind === 'ollama' && typeof profile.model === 'string' && /^[A-Za-z0-9._:/-]{1,120}$/.test(profile.model)) {
+      return profile.model;
+    }
+    const legacy = JSON.parse(readFileSync(join(root, 'provider-settings.json'), 'utf8'));
+    if (legacy?.provider === 'ollama' && typeof legacy.model === 'string' && /^[A-Za-z0-9._:/-]{1,120}$/.test(legacy.model)) {
+      return legacy.model;
+    }
+  } catch {
+    /* Use the recommended local model when no local provider profile exists. */
+  }
+  return environment.OFFICE_OLLAMA_MODEL || defaultChatModel;
+}
+export const chatModel = configuredChatModel();
 const embeddingModel = 'bge-m3:latest';
 const host = '127.0.0.1';
 const port = 11434;
