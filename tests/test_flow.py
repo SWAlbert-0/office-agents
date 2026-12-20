@@ -1,9 +1,11 @@
 """Offline checks of delivery receipts, retries, factual review and export gating."""
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 from office_flow import run_task
 from office_flow.gateway import Gateway, HandoffError
@@ -83,3 +85,71 @@ class FlowTest(unittest.TestCase):
 
     def test_block_after_second_error(self):
         self.exercise_review(False)
+
+    def _admission_http_error(self, code=500, body='AgentDatabaseAdmissionError: Retry the request shortly.'):
+        return HTTPError(
+            'http://127.0.0.1:18799/v1/chat/completions',
+            code,
+            'Service Unavailable',
+            {},
+            io.BytesIO(body.encode('utf8')),
+        )
+
+    def test_call_retries_transient_admission_error(self):
+        (self.root / 'token').write_text('tok', encoding='utf8')
+        gateway = Gateway('admit', self.emit, self.root)
+
+        class _OkResponse:
+            def __enter__(self):
+                return io.BytesIO(json.dumps({'choices': [{'message': {'content': 'OK'}}]}).encode('utf8'))
+
+            def __exit__(self, *args):
+                return False
+
+        calls = 0
+
+        def fake_urlopen(request, timeout=165):
+            nonlocal calls
+            calls += 1
+            if calls <= 2:
+                raise self._admission_http_error()
+            return _OkResponse()
+
+        with (
+            patch('office_flow.gateway.urlopen', side_effect=fake_urlopen),
+            patch('office_flow.gateway.sleep') as sleeper,
+        ):
+            self.assertEqual(gateway._call('manager', 'k1', 'hi'), 'OK')
+        self.assertEqual(calls, 3)
+        self.assertEqual([c.args[0] for c in sleeper.call_args_list], [2, 4])
+
+    def test_call_does_not_retry_non_admission_http_error(self):
+        (self.root / 'token').write_text('tok', encoding='utf8')
+        gateway = Gateway('no-retry', self.emit, self.root)
+
+        with (
+            patch(
+                'office_flow.gateway.urlopen',
+                side_effect=self._admission_http_error(code=500, body='upstream quota exceeded'),
+            ) as mock_open,
+            patch('office_flow.gateway.sleep') as sleeper,
+            self.assertRaises(HandoffError) as err,
+        ):
+            gateway._call('manager', 'k2', 'hi')
+        self.assertEqual(err.exception.category, 'http')
+        self.assertEqual(mock_open.call_count, 1)
+        sleeper.assert_not_called()
+
+    def test_call_raises_after_admission_retries_exhausted(self):
+        (self.root / 'token').write_text('tok', encoding='utf8')
+        gateway = Gateway('exhausted', self.emit, self.root)
+
+        with (
+            patch('office_flow.gateway.urlopen', side_effect=lambda *a, **kw: (_ for _ in ()).throw(self._admission_http_error())) as mock_open,
+            patch('office_flow.gateway.sleep') as sleeper,
+            self.assertRaises(HandoffError) as err,
+        ):
+            gateway._call('manager', 'k3', 'hi')
+        self.assertEqual(err.exception.category, 'http')
+        self.assertEqual(mock_open.call_count, 4)
+        self.assertEqual([c.args[0] for c in sleeper.call_args_list], [2, 4, 6])

@@ -320,10 +320,10 @@
 .provider-panel-card select {
   width: 100%;
   min-height: 39px;
-  padding: 7px 9px;
+  padding: 7px 34px 7px 9px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--paper);
+  background-color: var(--paper);
 }
 
 .provider-panel-card > small {

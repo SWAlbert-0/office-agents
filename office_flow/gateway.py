@@ -5,13 +5,30 @@ import os
 import re
 import secrets
 from pathlib import Path
-from time import perf_counter
+from time import perf_counter, sleep
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from . import metrics
 
 ROLES = ('manager', 'planner', 'data', 'writer', 'checker')
+_ADMISSION_RETRY_DELAYS = (2, 4, 6)
+_ADMISSION_MARKERS = (
+    'AgentDatabaseAdmissionError',
+    'not completed startup inspection',
+    'Agent database verification and preparation in progress',
+    'Retry the request shortly',
+)
+
+
+def _is_transient_admission(exc: HTTPError) -> bool:
+    if exc.code not in (500, 502, 503):
+        return False
+    try:
+        body = exc.read(4096).decode('utf8', errors='ignore')
+    except OSError:
+        return False
+    return any(marker in body for marker in _ADMISSION_MARKERS)
 
 
 # Only these diagnostics cross the model boundary. Never echo a rejected reply or a challenge.
@@ -164,15 +181,19 @@ class Gateway:
                 'x-openclaw-session-key': key,
             },
         )
-        try:
-            with urlopen(request, timeout=165) as response:
-                return json.load(response)['choices'][0]['message']['content']
-        except HTTPError:
-            raise HandoffError(category='http') from None
-        except TimeoutError:
-            raise HandoffError(category='timeout') from None
-        except (URLError, ValueError, KeyError, IndexError, TypeError):
-            raise HandoffError('Gateway response unavailable') from None
+        for attempt in range(len(_ADMISSION_RETRY_DELAYS) + 1):
+            try:
+                with urlopen(request, timeout=165) as response:
+                    return json.load(response)['choices'][0]['message']['content']
+            except HTTPError as exc:
+                if attempt < len(_ADMISSION_RETRY_DELAYS) and _is_transient_admission(exc):
+                    sleep(_ADMISSION_RETRY_DELAYS[attempt])
+                    continue
+                raise HandoffError(category='http') from None
+            except TimeoutError:
+                raise HandoffError(category='timeout') from None
+            except (URLError, ValueError, KeyError, IndexError, TypeError):
+                raise HandoffError('Gateway response unavailable') from None
 
     def parse_request(self, prompt, expected):
         """Allow the manager to extract the brief, never to change the approved data scope."""
