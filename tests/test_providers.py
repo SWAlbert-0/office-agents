@@ -466,18 +466,48 @@ class ProviderSettingsTests(unittest.TestCase):
             self.assertEqual(edited.json()['providers']['custom-editable']['model'], 'model-b')
             self.assertTrue(edited.json()['providers']['custom-editable']['auth']['configured'])
 
+    def test_ollama_unreachable_is_not_cached_and_has_clear_state(self):
+        with tempfile.TemporaryDirectory() as directory, self.client(directory) as client:
+            with patch('office_api.providers._ollama_json', return_value=None):
+                first = client.get('/api/provider-settings/ollama-models?force=1')
+                second = client.get('/api/provider-settings/ollama-models?force=1')
+            for response in (first, second):
+                self.assertEqual(response.status_code, 200)
+                self.assertFalse(response.json()['reachable'])
+                self.assertFalse(response.json()['available'])
+                self.assertEqual(response.json()['models'], [])
+                self.assertIn('无法连接本机 Ollama', response.json()['error'])
+
+    def test_ollama_reachable_but_empty_is_distinct_from_unreachable(self):
+        with tempfile.TemporaryDirectory() as directory, self.client(directory) as client:
+            with patch('office_api.providers._ollama_json', return_value={'models': []}):
+                result = client.get('/api/provider-settings/ollama-models?force=1').json()
+            self.assertTrue(result['reachable'])
+            self.assertFalse(result['available'])
+            self.assertEqual(result['models'], [])
+            self.assertEqual(result['error'], '')
+
+    def test_ollama_test_connection_distinguishes_unreachable_and_empty(self):
+        with tempfile.TemporaryDirectory() as directory, self.client(directory) as client:
+            with patch('office_api.providers._ollama_probe', return_value={'reachable': False, 'models': [], 'error': '无法连接本机 Ollama（http://127.0.0.1:11434）。'}):
+                unreachable = client.post('/api/provider-settings/test', json={'active': 'ollama', 'model': 'test', 'api': 'ollama'})
+            with patch('office_api.providers._ollama_probe', return_value={'reachable': True, 'models': [], 'error': ''}):
+                empty = client.post('/api/provider-settings/test', json={'active': 'ollama', 'model': 'test', 'api': 'ollama'})
+            self.assertIn('无法连接本机 Ollama', unreachable.json()['detail'])
+            self.assertIn('尚未安装任何模型', empty.json()['detail'])
+
     def test_remote_ollama_model_is_not_available_for_local_use(self):
         with tempfile.TemporaryDirectory() as directory, self.client(directory) as client:
             with patch(
-                'office_api.providers._ollama_models',
-                return_value=[
+                'office_api.providers._ollama_probe',
+                return_value={'reachable': True, 'models': [
                     {
                         'name': 'remote-model',
                         'supported': True,
                         'remote': True,
                         'capabilities': ['completion'],
                     }
-                ],
+                ], 'error': ''},
             ):
                 response = client.post(
                     '/api/provider-settings/test',

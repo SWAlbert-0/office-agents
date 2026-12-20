@@ -333,8 +333,8 @@ async function route() {
     if (active) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  const label = feeds ? '台账连接' : nav[current];
-  $('#crumb').innerHTML = h`<a href="#home">工作空间</a>${icon('right')}<strong>${label}</strong>`;
+  const label = feeds ? '台账连接' : current === 'models' && id === 'add' ? '添加服务' : nav[current];
+  $('#crumb').innerHTML = h`<a href="#home">工作空间</a>${icon('right')}${current === 'models' && id === 'add' ? h`<a href="#models">模型与服务</a>${icon('right')}` : ''}<strong>${label}</strong>`;
   document.title = label + ' · 协作笺';
   window.scrollTo(0, 0);
   page.innerHTML = h`<p>正在加载…</p>`;

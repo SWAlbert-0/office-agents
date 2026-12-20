@@ -85,6 +85,7 @@ const paths = {
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
   device: 'M3 4h18v13H3zM12 17v4m-5 0h10',
   close: 'M5 5l14 14M5 19 19 5',
+  left: 'M15 6l-6 6 6 6',
   right: 'M9 6l6 6-6 6',
   arrow: 'M3 12h18m-6-6 6 6-6 6',
   upload: 'M4 15v5h16v-5M12 4v12M6 10l6-6 6 6',

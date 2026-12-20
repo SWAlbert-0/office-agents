@@ -557,8 +557,8 @@ def _request(url, method='GET', headers=None):
             conn.close()
 
 
-def _ollama_json(path, payload=None):
-    conn = HTTPConnection('127.0.0.1', 11434, timeout=0.8)
+def _ollama_json(path, payload=None, timeout=0.8):
+    conn = HTTPConnection('127.0.0.1', 11434, timeout=timeout)
     try:
         body = json.dumps(payload, ensure_ascii=False).encode() if payload is not None else None
         conn.request(
@@ -574,23 +574,30 @@ def _ollama_json(path, payload=None):
         conn.close()
 
 
-def _ollama_models(force=False):
+def _ollama_probe(force=False):
     now = time.monotonic()
-    if not force and _OLLAMA_CACHE['expires'] > now:
-        return _OLLAMA_CACHE['models']
-    value = _ollama_json('/api/tags')
-    items = [item for item in value.get('models', []) if isinstance(item, dict) and isinstance(item.get('name'), str)] if isinstance(value, dict) else []
+    if not force and _OLLAMA_CACHE.get('probe_expires', 0) > now:
+        return _OLLAMA_CACHE['probe']
+    value = _ollama_json('/api/tags', timeout=0.8)
+    if not isinstance(value, dict):
+        probe = {'reachable': False, 'models': [], 'error': '无法连接本机 Ollama（http://127.0.0.1:11434），请先确认已在本机启动 Ollama 服务。'}
+        _OLLAMA_CACHE.update(probe=probe, probe_expires=now + 1)
+        return probe
+    items = [item for item in value.get('models', []) if isinstance(item, dict) and isinstance(item.get('name'), str)]
     def inspect(item):
-        details = _ollama_json('/api/show', {'model': item['name']})
+        details = _ollama_json('/api/show', {'model': item['name']}, timeout=2.5)
         capabilities = details.get('capabilities', []) if isinstance(details, dict) else []
-        if not isinstance(capabilities, list):
-            capabilities = []
+        if not isinstance(capabilities, list): capabilities = []
         remote = bool(item.get('remote_host') or item.get('remote_model') or (isinstance(details, dict) and (details.get('remote_host') or details.get('remote_model'))))
         return {'name': item['name'], 'size': item.get('size'), 'digest': item.get('digest', '')[:12], 'remote': remote, 'supported': 'completion' in capabilities and not remote, 'capabilities': capabilities}
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        result = list(pool.map(inspect, items))
-    _OLLAMA_CACHE.update(expires=now + 10, models=result)
-    return result
+    with ThreadPoolExecutor(max_workers=4) as pool: result = list(pool.map(inspect, items))
+    probe = {'reachable': True, 'models': result, 'error': ''}
+    _OLLAMA_CACHE.update(probe=probe, probe_expires=now + 10, expires=now + 10, models=result)
+    return probe
+
+
+def _ollama_models(force=False):
+    return _ollama_probe(force).get('models', [])
 
 
 def test_connection(data, root=None):
@@ -601,7 +608,12 @@ def test_connection(data, root=None):
         raise HTTPException(409, 'OAuth 登录状态只读展示。请在隔离 OpenClaw 中完成原生登录后重启网关。')
     if provider_id == 'ollama':
         model = data.model or RECOMMENDED_OLLAMA_MODEL
-        models = {item['name']: item for item in _ollama_models()}
+        probe = _ollama_probe(force=True)
+        if not probe['reachable']:
+            raise HTTPException(502, probe['error'])
+        models = {item['name']: item for item in probe['models']}
+        if not models:
+            raise HTTPException(502, '已连接本机 Ollama，但尚未安装任何模型。请先运行 ollama pull qwen3.5:4b 后重试。')
         if model not in models:
             raise HTTPException(502, '本机没有检测到所选模型。请先安装模型并刷新列表。')
         if models[model].get('remote'):
@@ -737,8 +749,8 @@ def router(store):
     @api.get('/provider-settings/ollama-models')
     def get_ollama_models(force: int = 0):
         _require_admin(store)
-        models = _ollama_models(force=bool(force))
-        return {'models': models, 'available': bool(models)}
+        probe = _ollama_probe(force=bool(force))
+        return {'reachable': probe['reachable'], 'models': probe['models'], 'available': bool(probe['models']), 'error': probe['error']}
 
     @api.put('/provider-settings')
     def put_settings(data: ProviderInput):
