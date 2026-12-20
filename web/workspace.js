@@ -40,7 +40,8 @@ import { knowledgePage } from './knowledge.js';
 import { examples } from './publication.js';
 import { cyclesPage, cycleActions } from './cycles.js';
 import { session, localFetch, leavingSession } from './session.js';
-import { providerSettings } from './providers.js';
+import { modelsPage, providerSettings } from './providers.js';
+import { writingPage } from './writing.js';
 import { readInference } from './start.js';
 import { accountRail, membersPage, inbox, needsMe, teamActions } from './team.js';
 
@@ -56,6 +57,9 @@ const nav = {
   new: '新建报告',
   data: '数据中心',
   agents: '智能体协作',
+  models: '模型与服务',
+  writing: '个人写作偏好',
+  guide: '使用指南',
   edit: '报告编辑',
   'import-task': '导入示例汇报',
 };
@@ -128,7 +132,7 @@ function writingOptions() {
     ['#new/manual', 'files', '自定义大纲', '组合多张表格，调整章节与顺序'],
     ['#cycles', 'clock', '安排周期报表', '连接台账，每期按本地规则起草'],
   ];
-  page.innerHTML = h`<div class="writing-options">${title('新建报告', '选择写作方式，或直接描述这份报告要写什么。', btn('writingPrefs', '个人写作偏好', 'edit', 'bare'))}
+  page.innerHTML = h`<div class="writing-options">${title('新建报告', '选择写作方式，或直接描述这份报告要写什么。', action('#writing', '个人写作偏好', 'edit', 'bare'))}
     ${entry()}${environment()}
     ${heading('从现有资料或空白页开始')}
     <div class="writing-choices">${choices.map(([href, image, name, text]) => h`<a href="${href}">${icon(image)}<span><strong>${name}</strong><small>${text}</small></span>${icon('right')}</a>`)}</div>
@@ -270,10 +274,11 @@ function search() {
   q.oninput();
 }
 function help() {
-  dialog(
-    '使用指南',
-    h`<div class="guide"><h3>01　准备资料</h3><p>在数据中心下载示例表头，或直接导入自己的 Excel、CSV、TXT。选择数据类型并对应列名。仅映射后的记录保存在本机数据库。会议纪要、制度和周报可在「文档知识库」导入。用空格组合关键词，核对上下文，选入整段或选中一句再点「选入摘录」。可仅用文档起草，也可在智能建报中组合导入表格。摘录需单独确认后才会发送给模型。</p><h3>02　生成初稿</h3><p>在「智能建报」输入部门、期间和分析重点，核对匹配资料。可选本地起草或五角色协作。保存大纲可稍后继续，确认后才写正文。到「智能体协作」查看审核意见或继续中断的步骤。也可从模板直接创建。</p><h3>03　编辑与批注</h3><p>点击正文排版，或用表格按钮插入行动计划。可从 Excel 复制一块单元格，粘贴到手写表格的空位。系统核算的表格只读。</p><p>选中一段连续文字，点击批注气泡或改写按钮。批注可定位、解决、重新打开。用 Ctrl+S 保存版本，Ctrl+Z 撤销本节编辑，Ctrl+Y 重做。</p><h3>04　审核与定稿</h3><p>${session.team ? '作者可授权共同编辑，并另选一名未参与编辑的成员复核。送审后正文锁定。审核人在「我的待办」中退回或通过。退回后作者修改、再次送审。' : '保存后可比较版本、提交审核并定稿。'}Word、PDF、Markdown 按所选版本导出，不含批注。</p><h3>模型与隐私</h3><p>本地起草、批注和导出不需要网关。选区和整节改写均需确认发送范围。双场景演示会请求模型服务，请勿输入敏感信息。</p>${action('#data', '前往数据中心', 'database', 'primary')}</div>`,
-  );
+  location.hash = '#guide';
+}
+
+function guidePage() {
+  page.innerHTML = h`${title('使用指南', '按四个阶段完成从原始资料核对到独立审核定稿的完整工作流。', action('#write', '开始智能建报', 'spark', 'primary'))}<div class="guide-page-grid"><section class="guide-step-card"><b>01</b><h2>准备资料</h2><p>在数据中心导入表格并完成字段映射，在文档知识库导入制度、纪要和周报。用关键词检索上下文，选入摘录。未选入的原文不会发送给模型。</p><div class="guide-card-actions">${action('#data','打开表格数据','database','bare')} ${action('#knowledge','打开文档知识库','doc','bare')}</div></section><section class="guide-step-card"><b>02</b><h2>生成初稿</h2><p>在智能建报填写部门、期间和写作重点，检查核算预览，选择本地规则、本机模型或五角色协作。确认大纲后才会生成正文。</p><div class="guide-card-actions">${action('#write','进入智能建报','spark','bare')}</div></section><section class="guide-step-card"><b>03</b><h2>编辑与批注</h2><p>编辑器支持正文、表格、批注、成品对照和选区改写。保存版本后再进行排版与导出，PDF、Word 和 Markdown 按同一版本生成。</p><div class="guide-card-actions">${action('#reports','打开报告中心','doc','bare')}</div></section><section class="guide-step-card"><b>04</b><h2>审核与定稿</h2><p>${session.team ? '作者授权独立审核人后送审，审核人退回或通过，定稿后正文只读。' : '保存后可以比较版本、提交审核并定稿。'}提交前核对统计口径、引文来源和允许披露范围。</p><div class="guide-card-actions">${action('#review', session.team ? '打开我的待办' : '打开待审核','check','bare')}</div></section></div><div class="guide-info-grid"><section class="panel"><h2>模型引擎与隐私边界</h2><div class="guide-engine"><div><strong>本地规则</strong><span>不调用模型，资料留在本机</span></div><div><strong>本机模型</strong><span>只发送到本机 Ollama</span></div><div><strong>在线服务</strong><span>先确认范围，可能产生费用</span></div></div>${action('#models','管理模型与服务','device','primary')}</section><section class="panel"><h2>常用快捷键与演示入口</h2><dl class="guide-shortcuts"><div><dt>Ctrl+K</dt><dd>全局搜索</dd></div><div><dt>Ctrl+S</dt><dd>保存版本</dd></div><div><dt>Ctrl+B</dt><dd>加粗选中文本</dd></div><div><dt>Ctrl+Z / Ctrl+Y</dt><dd>撤销 / 重做</dd></div></dl>${action('./quick.html','课程季报演示','play','bare')}</section></div>`;
 }
 function syncCounts() {
   for (const [sel, n] of [
@@ -334,7 +339,7 @@ async function route() {
   window.scrollTo(0, 0);
   page.innerHTML = h`<p>正在加载…</p>`;
   try {
-    await refresh();
+    if (!['models', 'writing', 'guide'].includes(current)) await refresh();
     if (n !== cycle) return;
     switch (current) {
       case 'home':
@@ -357,6 +362,15 @@ async function route() {
         break;
       case 'knowledge':
         knowledgePage();
+        break;
+      case 'models':
+        await modelsPage(id === 'add');
+        break;
+      case 'writing':
+        await writingPage();
+        break;
+      case 'guide':
+        guidePage();
         break;
       case 'data':
         dataCenter();

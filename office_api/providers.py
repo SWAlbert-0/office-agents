@@ -8,6 +8,7 @@ import socket
 import ssl
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection, HTTPSConnection
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -71,6 +72,8 @@ TRUSTED_PRESET_HOSTS = {
     for profile in PRESETS.values()
     if profile.get('base_url') and profile.get('kind') == 'online'
 }
+_STATUS_CACHE = {}
+_OLLAMA_CACHE = {'expires': 0.0, 'models': []}
 CUSTOM_PRESET = {
     'label': '自定义兼容服务',
     'kind': 'online',
@@ -251,23 +254,46 @@ def _team_root(team_root=None):
     return Path(team_root or os.getenv('OFFICE_TEAM_DIR') or PROJECT_ROOT / '.runtime/team').resolve()
 
 
-def _gateway_status(root, team_root=None):
+def _gateway_snapshot(root, team_root=None):
     port = int(os.getenv('OFFICE_PORT', '18799'))
-    team_root = _team_root(team_root)
-    info = runtime(team_root, port)
-    ready = False
-    if (team_root / 'token').is_file():
-        try:
-            result = _request(f'http://127.0.0.1:{port}/readyz')
-            ready = (result.get('status') if isinstance(result, dict) else result) == 200
-        except HTTPException:
-            ready = False
+    info = runtime(_team_root(team_root), port)
     return {
-        'available': ready,
+        'available': False,
+        'checking': True,
         'provider': info['provider'],
         'model': info['model'],
-        'label': f'{info["provider"]} · {info["model"]}' if info['model'] else '未启动',
+        'label': '正在检测网关…',
     }
+
+
+def _gateway_status(root, team_root=None, force=False):
+    port = int(os.getenv('OFFICE_PORT', '18799'))
+    state = _team_root(team_root)
+    key = str(state), port
+    now = time.monotonic()
+    if not force and key in _STATUS_CACHE and _STATUS_CACHE[key]['expires'] > now:
+        return _STATUS_CACHE[key]['value']
+    info = runtime(state, port)
+    ready = False
+    conn = None
+    try:
+        conn = HTTPConnection('127.0.0.1', port, timeout=0.4)
+        conn.request('GET', '/readyz')
+        ready = conn.getresponse().status == 200
+    except (OSError, TimeoutError, ValueError):
+        ready = False
+    finally:
+        if conn is not None:
+            conn.close()
+    value = {
+        'available': ready,
+        'checking': False,
+        'provider': info['provider'],
+        'model': info['model'],
+        'label': f'{info["provider"]} · {info["model"]}' if ready and info['model'] else '网关未运行',
+    }
+    _STATUS_CACHE[key] = {'expires': now + 5, 'value': value}
+    return value
 
 
 def _profile_provider(profile_id, value):
@@ -350,7 +376,7 @@ def current(root=None, team_root=None):
         'providers': providers,
         'catalog': _provider_catalog(entries),
         'source': 'saved' if saved else 'environment' if env_profile else 'default',
-        'gateway': _gateway_status(root, team_root),
+        'gateway': _gateway_snapshot(root, team_root),
         'openclaw_auth': openclaw,
         # Model discovery is intentionally lazy. Opening settings must never wait
         # for an unavailable local Ollama service.
@@ -532,7 +558,7 @@ def _request(url, method='GET', headers=None):
 
 
 def _ollama_json(path, payload=None):
-    conn = HTTPConnection('127.0.0.1', 11434, timeout=5)
+    conn = HTTPConnection('127.0.0.1', 11434, timeout=0.8)
     try:
         body = json.dumps(payload, ensure_ascii=False).encode() if payload is not None else None
         conn.request(
@@ -548,31 +574,22 @@ def _ollama_json(path, payload=None):
         conn.close()
 
 
-def _ollama_models():
+def _ollama_models(force=False):
+    now = time.monotonic()
+    if not force and _OLLAMA_CACHE['expires'] > now:
+        return _OLLAMA_CACHE['models']
     value = _ollama_json('/api/tags')
-    result = []
-    for item in value.get('models', []) if isinstance(value, dict) else []:
-        if not isinstance(item, dict) or not isinstance(item.get('name'), str):
-            continue
+    items = [item for item in value.get('models', []) if isinstance(item, dict) and isinstance(item.get('name'), str)] if isinstance(value, dict) else []
+    def inspect(item):
         details = _ollama_json('/api/show', {'model': item['name']})
         capabilities = details.get('capabilities', []) if isinstance(details, dict) else []
         if not isinstance(capabilities, list):
             capabilities = []
-        remote = bool(
-            item.get('remote_host')
-            or item.get('remote_model')
-            or (isinstance(details, dict) and (details.get('remote_host') or details.get('remote_model')))
-        )
-        result.append(
-            {
-                'name': item['name'],
-                'size': item.get('size'),
-                'digest': item.get('digest', '')[:12],
-                'remote': remote,
-                'supported': 'completion' in capabilities and not remote,
-                'capabilities': capabilities,
-            }
-        )
+        remote = bool(item.get('remote_host') or item.get('remote_model') or (isinstance(details, dict) and (details.get('remote_host') or details.get('remote_model'))))
+        return {'name': item['name'], 'size': item.get('size'), 'digest': item.get('digest', '')[:12], 'remote': remote, 'supported': 'completion' in capabilities and not remote, 'capabilities': capabilities}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        result = list(pool.map(inspect, items))
+    _OLLAMA_CACHE.update(expires=now + 10, models=result)
     return result
 
 
@@ -713,10 +730,14 @@ def router(store):
         _save_auth(store.root, auth)
         return {**current(store.root), 'message': '自定义连接已删除。'}
 
+    @api.get('/provider-settings/status')
+    def get_status(force: int = 0):
+        return _gateway_status(store.root, force=bool(force))
+
     @api.get('/provider-settings/ollama-models')
-    def get_ollama_models():
+    def get_ollama_models(force: int = 0):
         _require_admin(store)
-        models = _ollama_models()
+        models = _ollama_models(force=bool(force))
         return {'models': models, 'available': bool(models)}
 
     @api.put('/provider-settings')

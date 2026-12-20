@@ -20,8 +20,15 @@ from office_flow.gateway import HandoffError, unpack_reply
 from office_tools import check, collect
 from scripts.check_flash_review import requests
 
-BUNDLE = ROOT / 'outputs/报告工作台第九轮'
-LIVE = ROOT / 'outputs/DeepSeek真实模型补测'
+def existing_output_dir(name):
+    for candidate in (ROOT / 'outputs' / name, ROOT / 'outputs' / 'archive' / name):
+        if candidate.is_dir():
+            return candidate
+    return ROOT / 'outputs' / 'archive' / name
+
+
+BUNDLE = existing_output_dir('报告工作台第九轮')
+LIVE = existing_output_dir('DeepSeek真实模型补测')
 
 
 def digest(path):

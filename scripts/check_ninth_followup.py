@@ -17,7 +17,14 @@ from office_api.examples import tables
 from office_flow.author import audit
 from scripts.check_routine_archive import BUNDLE, digest, verify_files
 
-FOLDER = ROOT / 'outputs/第九轮专项复测'
+def existing_output_dir(name):
+    for candidate in (ROOT / 'outputs' / name, ROOT / 'outputs' / 'archive' / name):
+        if candidate.is_dir():
+            return candidate
+    return ROOT / 'outputs' / 'archive' / name
+
+
+FOLDER = existing_output_dir('第九轮专项复测')
 WORD = FOLDER / 'Word分页'
 ONLINE = FOLDER / '在线复测'
 REVISED = FOLDER / '校订稿'

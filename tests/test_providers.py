@@ -16,6 +16,16 @@ class ProviderSettingsTests(unittest.TestCase):
     def client(self, directory):
         return TestClient(create_app(data_dir=Path(directory), team=False))
 
+    def test_provider_settings_get_is_local_only_and_status_is_separate(self):
+        with tempfile.TemporaryDirectory() as directory, self.client(directory) as client:
+            with patch('office_api.providers._request', side_effect=AssertionError('GET settings must not probe network')):
+                response = client.get('/api/provider-settings')
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertTrue(response.json()['gateway']['checking'])
+            status = client.get('/api/provider-settings/status')
+            self.assertEqual(status.status_code, 200)
+            self.assertIn('checking', status.json())
+
     def test_catalog_keeps_local_profiles_and_redacts_credentials(self):
         with tempfile.TemporaryDirectory() as directory, self.client(directory) as client:
             local = client.put('/api/provider-settings', json={'active': 'local'}).json()

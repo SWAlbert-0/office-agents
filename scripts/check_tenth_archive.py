@@ -16,7 +16,14 @@ sys.path.insert(0, str(PROJECT))
 from office_tools import check, collect
 from scripts.check_routine_archive import verify_files
 
-BUNDLE = PROJECT / 'outputs/报告工作台第十轮'
+def existing_output_dir(name):
+    for candidate in (PROJECT / 'outputs' / name, PROJECT / 'outputs' / 'archive' / name):
+        if candidate.is_dir():
+            return candidate
+    return PROJECT / 'outputs' / 'archive' / name
+
+
+BUNDLE = existing_output_dir('报告工作台第十轮')
 CASES = {'probe', 'tech', 'admin', 'mixed', 'section', 'selection'}
 
 
