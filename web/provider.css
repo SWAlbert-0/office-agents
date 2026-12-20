@@ -564,6 +564,34 @@
   font-size: 11px;
 }
 
+.provider-footer .actions {
+  flex: none;
+  white-space: nowrap;
+}
+
+.provider-env-info {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--base);
+}
+
+.provider-env-info strong {
+  font-size: 11px;
+}
+
+.provider-env-info p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.provider-env-info code {
+  color: var(--blue);
+  font-size: 10px;
+}
+
 .provider-layout + .provider-footer {
   margin-top: 0;
 }

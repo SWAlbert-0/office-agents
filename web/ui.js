@@ -16,6 +16,12 @@ export const $ = (s, root = document) => root.querySelector(s);
 export const all = (s, root = document) => [...root.querySelectorAll(s)];
 export const page = $('#page'),
   modal = $('#modal');
+
+modal.addEventListener('close', () => {
+  modal.hidden = true;
+  modal.className = '';
+  modal.innerHTML = '';
+});
 export const kinds = {
   projects: '项目进度',
   attendance: '人员考勤',
@@ -136,6 +142,7 @@ export function toast(text) {
   timer = setTimeout(() => (el.hidden = true), 3800);
 }
 export function dialog(name, content, wide = false) {
+  modal.hidden = false;
   modal.className = wide ? 'wide' : '';
   modal.innerHTML = h`<div class="row modal-title"><h2 id="modal-title">${name}</h2><button data-action="close" aria-label="关闭">${icon('close')}</button></div><div class="modal-body">${content}</div><p role="alert" id="dialog-error" hidden></p>`;
   if (!modal.open) modal.showModal();

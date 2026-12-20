@@ -996,7 +996,7 @@ summary {
   font-size: 13px;
   padding: 4px 0;
 }
-#modal {
+#modal[open] {
   display: flex;
   flex-direction: column;
   border: none;
@@ -1009,6 +1009,9 @@ summary {
   overflow: hidden;
   background: var(--paper);
   box-shadow: 0 15px 100px #0e28543d;
+}
+#modal:not([open]) {
+  display: none;
 }
 #modal.wide {
   width: min(850px, calc(100vw - 32px));
