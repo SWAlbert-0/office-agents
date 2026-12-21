@@ -110,6 +110,13 @@
 
 系统采用 **“双层控制权”** 分层设计：Python 流程层与确定性业务工具掌控状态机、数据口径、随机回执、限次返工与权限门禁；隔离 OpenClaw 网关掌控五角色工作区沙箱、持久化会话、跨角色 `sessions_send` 通信与原生业务工具调用。
 
+<p align="center">
+  <img src="docs/images/architecture.jpg" alt="协作笺 · 多智能体办公报告协作系统体系结构" width="96%"/>
+</p>
+
+<details>
+<summary>展开查看：Mermaid 文本拓扑源码</summary>
+
 ```mermaid
 flowchart TB
     UI["浏览器原生 ES 模块工作台 (web/)<br/>工作台 · 数据中心 · 知识库 · 编辑器 · #models · #writing · #guide"]
@@ -147,6 +154,8 @@ flowchart TB
     GW --> E2
     GW --> E3
 ```
+
+</details>
 
 ---
 
